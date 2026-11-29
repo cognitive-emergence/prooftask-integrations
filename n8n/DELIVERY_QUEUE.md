@@ -44,7 +44,7 @@ The export is inactive and contains no credentials or pinned customer data. Keep
 | `prepared_at` | Time this queue first observed the prepared job; not a signed timestamp or issuance time. |
 | `notified_job_id` | Last job whose Slack reminder was confirmed and marked in the queue. Normal reruns skip it. |
 
-`materials_json` example (replace `workflow` with your exact agreed criterion ID):
+The first sample row maps materials to the five required criteria of the business-automation template (`test-cases`, `live-run`, `failure-alerts`, `run-history`, `handover`), one entry each. A single entry looks like this (replace `workflow` with your exact agreed criterion ID):
 
 ```json
 [{"criterionId":"workflow","summary":"Fictional file metadata example; replace with your actual deliverable.","references":["https://example.com/client-workflow.json"],"files":[{"reference":"https://example.com/client-workflow.json","name":"workflow.json","size":2,"sha256":"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"}]}]
