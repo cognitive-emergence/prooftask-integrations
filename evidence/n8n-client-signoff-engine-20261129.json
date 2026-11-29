@@ -1,0 +1,186 @@
+{
+  "ok": true,
+  "recordedOn": "2026-11-29",
+  "engine": "n8n 2.39.8",
+  "engineVersionObservation": {
+    "command": "N8N_CLI --version",
+    "exitCode": 0,
+    "reportedVersion": "2.39.8",
+    "expectedVersion": "2.39.8",
+    "observedAt": "2026-11-29T15:21:02.892Z"
+  },
+  "node": "v24.22.0",
+  "exportSha256": {
+    "client-signoff.json": "ba9852eef5ffe9b5e699c8c9588d485261a687c45de31e31915b1f2d40d80c21",
+    "client-signoff-notify.json": "cebd22d31c14dc8e8bc92ba3745769828fdd770499862e13878c43510c021ab4",
+    "client-signoff-status.json": "ec03c288cf6f721833a554f0c8340a4252874965d3046f255ae3c64cc66f9adc"
+  },
+  "runnerSha256": "6b210d64add9caffbd1d49accca369aa90a1ff7344bc38d3c0d3f47232f08c50",
+  "actualProoftaskAPI": true,
+  "syntheticIdentities": {
+    "buyer": "signoff-buyer@example.test",
+    "supplier": "signoff-supplier@example.test"
+  },
+  "criteria": [
+    "test-cases",
+    "live-run",
+    "failure-alerts",
+    "run-history",
+    "handover"
+  ],
+  "transport": {
+    "prooftask": "actual isolated service behind a recording loopback proxy",
+    "slack": "native Slack node, fake token, local Web API contract simulation",
+    "googleDrive": "node replaced by a local upload stub in the disposable copy (or deactivated)",
+    "projectEvents": "actual signed deliveries from the service, carried to the local webhook over HTTP"
+  },
+  "productionWrites": 0,
+  "savedJobs": 5,
+  "slackMessages": 6,
+  "driveStubUploads": 13,
+  "agentApiCalls": 141,
+  "steps": [
+    {
+      "id": "import-unchanged-export",
+      "result": "PASS",
+      "claim": "The unchanged client-signoff.json imports and publishes in n8n 2.39.8 with no credentials attached.",
+      "nodes": 27
+    },
+    {
+      "id": "wait-for-human-on-read",
+      "result": "PASS",
+      "claim": "A project paused for a person stops after one read with the instruction and the link; no job is prepared and nothing is retried.",
+      "writes": 0,
+      "savedJobs": 0
+    },
+    {
+      "id": "form-from-agreement",
+      "result": "PASS",
+      "claim": "The materials page is generated from the project's five agreed criteria (titles and required evidence) with one file field each.",
+      "criterionIds": [
+        "test-cases",
+        "live-run",
+        "failure-alerts",
+        "run-history",
+        "handover"
+      ]
+    },
+    {
+      "id": "identity-persisted-before-send",
+      "result": "PASS",
+      "claim": "One UUID v4 request identity is in the n8n database (workflow static data) while the materials page waits, before any write to Prooftask.",
+      "requestId": "ca9e6421-ba8e-4293-8e2d-3d8d3255f158",
+      "writesSoFar": 0
+    },
+    {
+      "id": "no-send-without-confirmation",
+      "result": "PASS",
+      "claim": "Files are hashed in n8n from the uploaded bytes and the saved job is shown; choosing \"Do not send\" sends nothing.",
+      "files": 6,
+      "state": "LOCKED"
+    },
+    {
+      "id": "replay-reuses-job",
+      "result": "PASS",
+      "claim": "Running the form again with the same content sends the same request identity and body; the server returns the same job and no second job exists.",
+      "requestId": "ca9e6421-ba8e-4293-8e2d-3d8d3255f158",
+      "savedJobs": 1,
+      "driveCopies": 12
+    },
+    {
+      "id": "first-submission",
+      "result": "PASS",
+      "claim": "After the one explicit confirmation the saved job is submitted once; the project readback shows this exact request and the result page gives the client's review link.",
+      "jobId": "job_80892f44ea1f9e5102913e8041a186fd8d6f02c751d43aa00b307a039f63f6cc",
+      "submissionId": "727726d0-3790-4fa5-9ace-9cbf9cef849f",
+      "state": "SUBMITTED",
+      "reviewLink": "https://prooftask.com/deliveries?task=<project>"
+    },
+    {
+      "id": "duplicate-run-no-second-job",
+      "result": "PASS",
+      "claim": "A repeated run while the client is reviewing stops after reading the project: no write, no second job, same submission.",
+      "savedJobs": 1
+    },
+    {
+      "id": "changes-requested-notified",
+      "result": "PASS",
+      "claim": "The signed project event is verified byte-for-byte, the saved delivery is read, and Slack receives one message with the decision, the client's comments and the project link; a duplicate event is silent and a changed body is refused.",
+      "message": "ProofTask: Synthetic Buyer asked for changes on \"Synthetic lead intake automation\".\nDecision: REQUEST_CHANGES — for the delivery sent as job …9f63f6cc (submission 727726d0-3790-4fa5-9ace-9cbf9cef849f).\nClient's comment: The failure alert did not name the failed step.\n• Failures send an alert: needs changes — The alert must name the failed step.\nProject: https://prooftask.com/provider?delivery=delivery_<project-a>\nFix what the client named, then run the sign-off form again for the same project: the revision is tied to this request.",
+      "duplicateStatus": 200,
+      "forgedStatus": 500
+    },
+    {
+      "id": "revision-same-project",
+      "result": "PASS",
+      "claim": "Running the same form for the same project submits the revision; the server binds it to the preceding submission and to the review being answered, with no IDs typed or copied.",
+      "jobId": "job_274c4f2be2c7047e9eb92b839b928dea6e75381fe213d41bcf1ffd12f3aebd03",
+      "submissionId": "55cdb442-067e-47bd-af20-074998db16ec",
+      "previousSubmissionId": "727726d0-3790-4fa5-9ace-9cbf9cef849f",
+      "respondsToReviewId": "65a81996-1ed3-4da6-9f2b-e44ebb46832d"
+    },
+    {
+      "id": "acceptance-bound-to-revision",
+      "result": "PASS",
+      "claim": "The webhook notification and the scheduled status sync both report acceptance for the exact revision (job and submission); the first delivery is not reported as accepted; repeated reads do not notify again.",
+      "acceptedJobId": "job_274c4f2be2c7047e9eb92b839b928dea6e75381fe213d41bcf1ffd12f3aebd03",
+      "acceptedSubmissionId": "55cdb442-067e-47bd-af20-074998db16ec",
+      "firstJobAccepted": false,
+      "webhookMessage": "ProofTask: Synthetic Buyer accepted the delivery for \"Synthetic lead intake automation\".\nDecision: ACCEPT — for the delivery sent as job …f3aebd03 (submission 55cdb442-067e-47bd-af20-074998db16ec).\nClient's comment: The corrected alert names the failed step. Accepted.\n• Every test case gives the expected result: met — Checked the exact synthetic file.\n• Live run on the buyer’s own accounts: met — Checked the exact synthetic file.\n• Failures send an alert: met — Checked the exact synthetic file.\n• Run history is kept and the buyer can see it: met — Checked the exact synthetic file.\n• The buyer can run it without the supplier: met — Checked the exact synthetic file.\nProject: https://prooftask.com/provider?delivery=delivery_<project-a>\nThis decision applies to exactly this delivery. Acceptance is not payment, and the signed record is issued separately.",
+      "statusMessage": "ProofTask: Synthetic Buyer accepted the delivery for \"Synthetic lead intake automation\".\nDecision: ACCEPT — for the delivery sent as job …f3aebd03 (submission 55cdb442-067e-47bd-af20-074998db16ec).\nClient's comment: The corrected alert names the failed step. Accepted.\n• Every test case gives the expected result: met — Checked the exact synthetic file.\n• Live run on the buyer’s own accounts: met — Checked the exact synthetic file.\n• Failures send an alert: met — Checked the exact synthetic file.\n• Run history is kept and the buyer can see it: met — Checked the exact synthetic file.\n• The buyer can run it without the supplier: met — Checked the exact synthetic file.\nProject: https://prooftask.com/provider?delivery=delivery_<project-a>\nThis decision applies to exactly this delivery. Acceptance is not payment, and the signed record is issued separately."
+    },
+    {
+      "id": "status-sync-read-only",
+      "result": "PASS",
+      "claim": "The schedule-triggered status sync ran repeatedly in the engine and issued only reads.",
+      "scheduledRuns": 11
+    },
+    {
+      "id": "uncertain-submit-reconciled",
+      "result": "PASS",
+      "claim": "The submit response was lost after the service applied it; the flow did not resend, read the project back, found this exact request and reported it sent. One submission, one job.",
+      "proxy": "service answered 200; response lost",
+      "submissions": 1,
+      "referenceScheme": "urn:sha256 (Google Drive node deactivated)"
+    },
+    {
+      "id": "urn-references-accepted",
+      "result": "PASS",
+      "claim": "With the Drive node deactivated the real API accepts urn:sha256 references and the buyer can accept against the recorded file digests."
+    },
+    {
+      "id": "lost-request-then-same-job",
+      "result": "PASS",
+      "claim": "A submit request that never reached the service is reported as not sent; the next run with the same files returns to the same saved job instead of creating another.",
+      "savedJobsForProject": 1
+    },
+    {
+      "id": "wait-for-human-at-submit",
+      "result": "PASS",
+      "claim": "When the API answers the submit with a human pause, the flow makes exactly one attempt, sends nothing and ends with the instruction and the link.",
+      "apiStatus": 409,
+      "submitAttempts": 1
+    },
+    {
+      "id": "workflow-export-attached",
+      "result": "PASS",
+      "claim": "The n8n API node exported a named workflow from the same instance; credential bindings were removed and the export was attached to the chosen criterion with the digest of the exact exported bytes.",
+      "sha256": "6d42bfc7c2bbef21c52b2c0e98a38f8a56296c53d3258eaa40dd52432338b2c8",
+      "size": 973
+    },
+    {
+      "id": "failed-read-unknown",
+      "result": "PASS",
+      "claim": "After the grant is revoked the scheduled sync reports UNKNOWN once and never repeats an acceptance.",
+      "message": "ProofTask status UNKNOWN.\nThe saved deliveries could not be read (AUTH_INVALID).\nThis is not acceptance. Check the Header Auth credential and its expiry, then open https://prooftask.com/agents."
+    }
+  ],
+  "notVerified": [
+    "Real Google Drive OAuth and upload",
+    "Real Slack OAuth and delivery",
+    "SMTP email node (disabled by default; not executed)",
+    "n8n Cloud hosting",
+    "A browser rendering of the form pages (pages were fetched and submitted over HTTP exactly as the browser does)",
+    "ProofTask delivering to a public HTTPS webhook"
+  ]
+}

@@ -1,4 +1,6 @@
-# Manage client delivery reviews in one n8n workflow
+# Manage client delivery reviews in one n8n workflow (team queue)
+
+This is the team version: a shared Google Sheets queue with an internal Slack review. If you send a few deliveries a month yourself, start with the [client sign-off form](CLIENT_SIGNOFF.md) instead; it needs no Sheet and no hand-written materials.
 
 Open [workflow #21159 on n8n](https://n8n.io/workflows/21159/) or import [delivery-lifecycle.json](delivery-lifecycle.json). The same canvas prepares a delivery, submits the saved job after operator review and syncs the buyer’s decision to the original Google Sheets row.
 
