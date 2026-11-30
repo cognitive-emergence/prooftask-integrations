@@ -43,7 +43,7 @@ Every reference needs a file with a digest behind it. A link on its own, such as
 ## Send a delivery
 
 1. Open the form. Paste the project link or ID, and write a short summary for the client (10 to 4000 characters).
-2. The next page has one section per criterion of your agreement, with its title, requirement and agreed evidence. For each one, write what shows it is done and add one to five files.
+2. The next page has one section per criterion of your agreement, with its title, requirement and agreed evidence. For each one, write what shows it is done and add one to twenty files.
 3. n8n computes each file's size and SHA-256 from the uploaded bytes, stores the originals, and saves the delivery in ProofTask as a job. Nothing has been sent yet.
 4. The last page shows exactly that saved job: every statement, file name, size, digest and reference. Choose **Send job … to <client> for sign-off** to send it, or **Do not send**.
 5. The result page says **Sent** only after the workflow has read the project back and found this exact delivery. It gives you the client's review link.
@@ -94,7 +94,7 @@ Some steps belong to a person: a personal signature on the agreement, accepting 
 
 - It never accepts, signs, pays or decides anything for your client, and it never submits without your confirmation on the last page.
 - One person, one run at a time. Two runs for the same project at the same moment can overwrite each other's saved request identity.
-- Each criterion needs one to five files, each up to 2 GiB for ProofTask. Your n8n's own upload limits apply first, and large files are held by n8n while the form is open.
+- Each criterion needs one to twenty files, each up to 2 GiB for ProofTask. Your n8n's own upload limits apply first, and large files are held by n8n while the form is open.
 - With Google Drive, running the form again uploads a new copy of each file. The delivery keeps the links from the first run, so the extra copies are unused.
 - Execution data is not saved after a run finishes. While a form is open, n8n holds the uploaded files and your answers in its database.
 - The request identity is kept in the workflow's saved data. Deleting or re-importing the workflow forgets it; ProofTask still refuses to record the same delivery twice for a project that is waiting for the client.
