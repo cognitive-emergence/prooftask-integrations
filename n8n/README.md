@@ -1,6 +1,13 @@
 # n8n delivery handover and acceptance
 
-Open [workflow #21159 on n8n](https://n8n.io/workflows/21159/) to prepare a delivery, submit the version an operator reviewed and sync the buyer’s decision back to Google Sheets. Follow the [setup guide](DELIVERY_LIFECYCLE.md) to connect your project, Sheet and Slack channel.
+Start with the [client sign-off form](CLIENT_SIGNOFF.md). Import [client-signoff.json](client-signoff.json), open its form, name the project, add the files for each agreed criterion and confirm once. n8n computes the file digests, the client decides in Prooftask, and a [scheduled check](client-signoff-status.json) or a [signed webhook](client-signoff-notify.json) tells you the decision. There is no spreadsheet to keep and no JSON to write.
+
+| You are | Use | Guide |
+| --- | --- | --- |
+| A consultant or freelancer sending a few deliveries a month | The client sign-off form (21 nodes; 18 without the optional workflow export) | [CLIENT_SIGNOFF.md](CLIENT_SIGNOFF.md) |
+| A team tracking many deliveries in Google Sheets with an internal Slack review | The team queue, [workflow #21159 on n8n](https://n8n.io/workflows/21159/) (57 nodes) | [DELIVERY_LIFECYCLE.md](DELIVERY_LIFECYCLE.md) |
+
+The team queue, [delivery-lifecycle.json](delivery-lifecycle.json), is unchanged. It prepares deliveries from Sheet rows, submits the version an operator reviewed and syncs the buyer’s decision back to the same rows. Choose it when several people share one queue and want every revision as a row.
 
 These workflows use built-in n8n nodes and the existing Prooftask API. Import JSON using n8n's import-from-file action. All exports are inactive and contain no credentials or real delivery data.
 
@@ -8,9 +15,11 @@ These workflows use built-in n8n nodes and the existing Prooftask API. Import JS
 
 Import [discover-templates.json](discover-templates.json), edit the search phrase and run manually. The public catalog supplies versioned templates and completion criteria. No account or Agent grant is needed. This is a read-only starting workflow.
 
-Import [delivery-lifecycle.json](delivery-lifecycle.json) for optional signed record downloads during manual sync. The [download instructions](DELIVERY_LIFECYCLE.md#download-a-signed-record-during-sync) explain how to enable the default-off setting. The [previous preparation export](../channels/n8n-prepare-client-delivery.json) is available for teams comparing their existing setup.
+The team queue, [delivery-lifecycle.json](delivery-lifecycle.json), offers optional signed record downloads during manual sync. The [download instructions](DELIVERY_LIFECYCLE.md#download-a-signed-record-during-sync) explain how to enable the default-off setting. The [previous preparation export](../channels/n8n-prepare-client-delivery.json) is available for teams comparing their existing setup.
 
 ## 2. Connect an existing delivery
+
+The client sign-off form above covers this for most people. The single-purpose exports below are building blocks for your own workflow.
 
 Open the [Agent connection guide](https://prooftask.com/developers?utm_source=partner&utm_campaign=n8n_integrations). A human chooses the exact projects, actions and expiry. Store `Authorization: Bearer <scoped token>` as an n8n Header Auth credential and select it on every authenticated HTTP Request node. Never paste tokens into Code nodes or exported JSON.
 

@@ -1,0 +1,888 @@
+{
+  "name": "Send client deliveries for sign-off with ProofTask forms and Google Drive",
+  "nodes": [
+    {
+      "id": "pt-signoff-0",
+      "name": "Send a delivery for sign-off",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "formTitle": "Send a delivery to your client for sign-off",
+        "formDescription": "Name the project and say what you delivered. On the next page you add the files for each agreed criterion. Nothing is sent until you confirm the exact delivery on the last page.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "ProofTask project (paste its link or ID)",
+              "fieldName": "project",
+              "placeholder": "delivery_…",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Summary for the client",
+              "fieldName": "summary",
+              "fieldType": "textarea",
+              "placeholder": "What you built and what the client should check",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "n8n workflow to export and attach (optional: workflow ID or link)",
+              "fieldName": "workflowExport",
+              "placeholder": "Leave empty to attach files only"
+            }
+          ]
+        },
+        "options": {
+          "path": "prooftask-client-signoff",
+          "buttonLabel": "Continue",
+          "appendAttribution": false
+        }
+      },
+      "webhookId": "89e0fd6b-2a84-4abe-a03e-ce1c3871bc20",
+      "notes": "Use the Production URL of this form after you publish the workflow. Change the form path to a private value or turn on Basic Auth, so only you can open it.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-1",
+      "name": "Read project",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://prooftask.com/api/agents/v1/projects/' + encodeURIComponent((String($json.project || '').match(/delivery_[a-f0-9-]{36}/) || ['none'])[0]) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000,
+          "allowUnauthorizedCerts": false,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false,
+              "maxRedirects": 0
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Select your Header Auth credential: Name = Authorization, Value = Bearer <your project-scoped ProofTask token>. This call only reads the project and its agreed criteria.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-2",
+      "name": "Plan delivery",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const plan=function planDelivery(form, response, journal, makeId) {\n  const origin = 'https://prooftask.com';\n  const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n  const link = path => typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? origin + path : '';\n  const stop = (status, title, message, url = '') => ({ ready: false, outcome: { status, title, message, url, sent: false } });\n  const projectId = (String(form?.project ?? '').match(/delivery_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}/) || [''])[0];\n  const summary = String(form?.summary ?? '').trim();\n  if (!projectId) return stop('NEEDS_INPUT', 'Project not recognised', 'Paste the project link or the project ID (it starts with delivery_) from ProofTask. Nothing was sent.');\n  if (summary.length < 10 || summary.length > 4000) return stop('NEEDS_INPUT', 'Summary needed', 'Write a summary of 10 to 4000 characters for the client. Nothing was sent.');\n  const body = response?.body, t = body?.project;\n  if (response?.statusCode === 401 || response?.statusCode === 403) return stop('UNKNOWN', 'This token cannot read the project',\n    'ProofTask answered ' + esc(body?.error || response.statusCode) + '. Check that the Header Auth credential holds the token granted for this exact project and that it has not expired. Nothing was sent.', link(body?.humanUrl) || origin + '/agents');\n  if (response?.statusCode !== 200 || !t || t.taskId !== projectId || typeof t.state !== 'string' || !/^[a-f0-9]{64}$/.test(t.agreement?.digest || '')\n    || !Array.isArray(t.agreement.criteria) || !t.agreement.criteria.length || t.agreement.criteria.length > 20\n    || t.agreement.criteria.some(c => typeof c?.id !== 'string' || typeof c.title !== 'string'))\n    return stop('UNKNOWN', 'The project could not be read', 'The project state is unknown, so nothing was prepared or sent. Check the connection and run the form again.');\n  const projectUrl = link(body.humanUrl) || origin + '/';\n  const title = String(t.agreement.title || 'this project');\n  const next = body.nextAction || {};\n  const steps = Array.isArray(body.signing?.waitingFor) ? body.signing.waitingFor : [];\n  const human = (message, url) => ({ ready: false, outcome: { status: 'WAIT_FOR_HUMAN', title: 'A person must act first',\n    message: message + ' Nothing was sent. Run the form again after that step is done; this flow does not retry on its own.', url: url || projectUrl, sent: false } });\n  if (t.state === 'SUBMITTED') return stop('WAITING_FOR_CLIENT', 'Already with the client',\n    'A delivery for \"' + esc(title) + '\" is waiting for the client\\'s decision. Nothing new was sent. You will be told when the client decides.', next.responsibleParty === 'BUYER' && link(next.humanUrl) || projectUrl);\n  if (t.state === 'BUYER_CONFIRMED') return stop('ACCEPTED', 'The client already accepted',\n    'The project shows the client\\'s acceptance of the delivery for \"' + esc(title) + '\". Nothing was sent.', projectUrl);\n  if (t.state === 'AWAITING_SUPPLIER') return human('The agreement for \"' + esc(title) + '\" is not confirmed yet. The named supplier reviews and accepts the exact terms in ProofTask.', link(next.humanUrl));\n  if (!['LOCKED', 'CHANGES_REQUESTED', 'AWAITING_EVIDENCE'].includes(t.state)) return stop('STOPPED', 'This project cannot take a delivery now',\n    'Current state: ' + esc(t.state) + '. ' + esc(next.label || 'Open the project to see what happens next.') + ' Nothing was sent.', link(next.humanUrl) || projectUrl);\n  const agreementSteps = steps.filter(s => s?.step === 'BIND_SIGNER' || s?.step === 'SIGN_AGREEMENT');\n  if (body.signing?.status === 'WAIT_FOR_HUMAN' && agreementSteps.length) return human('The agreement requires a personal signature before delivery: '\n    + esc(agreementSteps.map(s => (s.role === 'PROVIDER' ? 'supplier' : 'client') + ' ' + (s.step === 'BIND_SIGNER' ? 'chooses a signer' : 'signs the agreement')).join('; ')) + '. Send that person the link.', link(body.signing.humanUrl));\n  const blocked = (Array.isArray(body.blockedActions) ? body.blockedActions : []).find(b => b?.action === 'SUBMIT_MATERIALS');\n  if (blocked?.nextAction === 'WAIT_FOR_HUMAN' || body.automation?.mode === 'HUMAN') return human(esc(blocked?.requiredHumanAction || 'Automation is paused for this project. A person reviews it and resumes automation in ProofTask.'), link(blocked?.humanUrl));\n  if (body.automation?.mode !== 'AGENT' || !Array.isArray(body.availableActions) || !body.availableActions.includes('SUBMIT_MATERIALS')) return stop('STOPPED', 'This token cannot submit materials',\n    'The project is readable, but submitting materials is not available to this token now. ' + esc(blocked?.reason || next.label || '') + ' Nothing was sent.', origin + '/agents');\n  const review = t.review, previous = t.submission, correcting = t.state !== 'LOCKED';\n  if (correcting && (!previous?.id || !review?.id || !['REQUEST_CHANGES', 'REQUEST_EVIDENCE'].includes(review.payload?.action) || review.payload.submissionId !== previous.id))\n    return stop('UNKNOWN', 'The client\\'s request could not be matched', 'The project asks for a correction, but the request does not match the last delivery. Open the project. Nothing was sent.', projectUrl);\n  const verdicts = new Map((correcting ? review.payload.criteria || [] : []).map(c => [c.criterionId, c]));\n  const earlier = new Map((correcting ? previous.payload?.items || [] : []).map(i => [i.criterionId, i]));\n  const criteria = t.agreement.criteria.map((c, index) => {\n    const last = verdicts.get(c.id), kept = earlier.get(c.id);\n    const reusable = correcting && last?.verdict === 'MET' && Array.isArray(kept?.files) && kept.files.length > 0;\n    return { index, id: c.id, title: c.title, requirement: String(c.requirement || ''), evidenceRequired: String(c.evidenceRequired || ''),\n      lastVerdict: last?.verdict || null, lastNote: last?.note || null, previous: reusable ? { summary: kept.summary, references: kept.references, files: kept.files } : null };\n  });\n  const exportWorkflow = (String(form?.workflowExport ?? '').trim().match(/[A-Za-z0-9]{6,64}(?=[^A-Za-z0-9]*$)/) || [''])[0];\n  const fields = [];\n  if (correcting) fields.push({ fieldType: 'html', elementName: 'clientRequest', html: '<p><b>The client asked for ' + (review.payload.action === 'REQUEST_EVIDENCE' ? 'more evidence' : 'changes') + ':</b> ' + esc(review.payload.reason)\n    + '</p><p>This revision continues the same project and answers that request. Criteria the client marked as met keep their earlier files unless you upload new ones.</p>' });\n  for (const c of criteria) {\n    fields.push({ fieldType: 'html', elementName: 'criterion_' + c.index, html: '<h3>' + (c.index + 1) + '. ' + esc(c.title) + '</h3><p>' + esc(c.requirement) + '</p><p><b>Evidence agreed:</b> ' + esc(c.evidenceRequired) + '</p>'\n      + (c.lastVerdict ? '<p><b>Client\\'s last review:</b> ' + esc(c.lastVerdict.replace(/_/g, ' ').toLowerCase()) + (c.lastNote ? ' — ' + esc(c.lastNote) : '') + '</p>' : '') });\n    fields.push({ fieldLabel: (c.index + 1) + '. What shows this is done', fieldName: 'summary_' + c.index, fieldType: 'textarea', requiredField: true,\n      placeholder: 'One or two sentences the client can check against the files', ...(c.previous ? { defaultValue: c.previous.summary } : {}) });\n    fields.push({ fieldLabel: (c.index + 1) + '. Files' + (c.previous ? ' (leave empty to keep the earlier files)' : ''), fieldName: 'files_' + c.index, fieldType: 'file', multipleFiles: true, requiredField: !c.previous });\n  }\n  if (exportWorkflow) fields.push({ fieldLabel: 'Attach the exported n8n workflow to', fieldName: 'attachExport', fieldType: 'dropdown', requiredField: true,\n    fieldOptions: { values: criteria.map(c => ({ option: (c.index + 1) + '. ' + c.title })) } });\n  // Reserve the request identity before the materials page: the engine saves workflow static data when the\n  // execution starts waiting for that page, which is before anything is sent.\n  const round = (previous?.id || 'first') + ':' + (correcting ? review.id : 'none');\n  const projects = journal.projects && typeof journal.projects === 'object' ? journal.projects : (journal.projects = {});\n  let entry = projects[projectId];\n  if (!entry || entry.round !== round) entry = projects[projectId] = { round, next: null, frozen: null };\n  if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(entry.next || '')) entry.next = makeId();\n  entry.at = new Date().toISOString();\n  const known = Object.keys(projects);\n  if (known.length > 50) for (const id of known.sort((a, b) => String(projects[a].at).localeCompare(String(projects[b].at))).slice(0, known.length - 50)) delete projects[id];\n  return { ready: true, projectId, projectUrl, title, clientName: String(t.agreement.buyer?.legalName || 'the client'), agreementDigest: t.agreement.digest, state: t.state,\n    previousSubmissionId: previous?.id ?? null, respondsToReviewId: correcting ? review.id : null,\n    clientRequest: correcting ? { action: review.payload.action, reason: review.payload.reason } : null,\n    decisionSigning: steps.some(s => s?.step === 'SIGN_DECISION'), headEventHash: t.headEventHash ?? null, automationRevision: body.automation.revision ?? null, summary, exportWorkflow, criteria, fields, round, reservedRequestId: entry.next };\n};\nconst makeId=()=>{const h='0123456789abcdef',r=n=>Array.from({length:n},()=>h[Math.floor(Math.random()*16)]).join('');const native=globalThis.crypto&&typeof globalThis.crypto.randomUUID==='function'?globalThis.crypto.randomUUID():null;return native||r(8)+'-'+r(4)+'-4'+r(3)+'-'+'89ab'[Math.floor(Math.random()*4)]+r(3)+'-'+r(12);};\nconst form=$('Send a delivery for sign-off').first().json;\nreturn [{json:plan(form,$input.first().json,$getWorkflowStaticData('global'),makeId)}];"
+      },
+      "notes": "Builds the next page from the agreement's real criteria and reserves one request identity for this round. A project that waits for a person or for the client stops here.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-3",
+      "name": "Ready to send?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ready",
+              "leftValue": "={{ $json.ready === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "pt-signoff-4",
+      "name": "Export a workflow?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "export",
+              "leftValue": "={{ $json.exportWorkflow !== '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "pt-signoff-5",
+      "name": "Get workflow from this n8n",
+      "type": "n8n-nodes-base.n8n",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        80
+      ],
+      "parameters": {
+        "resource": "workflow",
+        "operation": "get",
+        "workflowId": {
+          "__rl": true,
+          "value": "={{ $json.exportWorkflow }}",
+          "mode": "id"
+        },
+        "requestOptions": {}
+      },
+      "notes": "Optional. Select an n8n API credential for your own instance. Runs only when the form names a workflow.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-6",
+      "name": "Remove credentials from export",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        80
+      ],
+      "parameters": {
+        "jsCode": "const file=function workflowExportFile(workflow) {\n  if (!workflow || typeof workflow !== 'object' || !Array.isArray(workflow.nodes) || !workflow.nodes.length || typeof workflow.name !== 'string') throw new Error('The n8n workflow could not be read. Check the workflow ID and the n8n API credential.');\n  const suspicious = /bearer\\s+[A-Za-z0-9._~+/-]{16,}|\\bsk-[A-Za-z0-9_-]{16,}|\\bxox[abp]-[A-Za-z0-9-]{10,}|\\bgh[pousr]_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/i;\n  const warnings = [];\n  const nodes = workflow.nodes.map(node => {\n    const { credentials, webhookId, ...kept } = node;\n    if (suspicious.test(JSON.stringify(kept.parameters ?? {}))) warnings.push(String(node.name));\n    return kept;\n  });\n  const clean = { name: workflow.name, nodes, connections: workflow.connections ?? {}, settings: { executionOrder: workflow.settings?.executionOrder ?? 'v1' }, active: false, pinData: {} };\n  const fileName = (workflow.name.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'workflow') + '.json';\n  return { fileName, text: JSON.stringify(clean, null, 2) + '\\n', nodeCount: nodes.length, credentialBindingsRemoved: workflow.nodes.filter(n => n.credentials).length, warnings };\n};\nconst out=file($input.first().json);\nreturn [{json:{fileName:out.fileName,nodeCount:out.nodeCount,credentialBindingsRemoved:out.credentialBindingsRemoved,warnings:out.warnings},binary:{workflowExport:{data:Buffer.from(out.text,'utf8').toString('base64'),mimeType:'application/json',fileName:out.fileName}}}];"
+      }
+    },
+    {
+      "id": "pt-signoff-7",
+      "name": "Add materials",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1540,
+        200
+      ],
+      "parameters": {
+        "operation": "page",
+        "defineForm": "json",
+        "jsonOutput": "={{ $('Plan delivery').first().json.fields }}",
+        "options": {
+          "formTitle": "={{ 'Materials for ' + $('Plan delivery').first().json.title }}",
+          "formDescription": "One short statement and the files for each agreed criterion. The files stay with you; the client receives their names, sizes, SHA-256 digests and where to find them.",
+          "buttonLabel": "Prepare delivery"
+        }
+      },
+      "webhookId": "3d808439-9d5f-4193-a05a-b0bd059a9336"
+    },
+    {
+      "id": "pt-signoff-8",
+      "name": "One item per file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const assign=function assignFiles(plan, answers, binaryKeys, hasExport) {\n  const files = [];\n  for (const c of plan.criteria) {\n    const prefix = 'files_' + c.index + '_';\n    const keys = binaryKeys.filter(k => k === 'files_' + c.index || k.startsWith(prefix) && /^\\d+$/.test(k.slice(prefix.length)))\n      .sort((a, b) => Number(a.slice(prefix.length) || 0) - Number(b.slice(prefix.length) || 0));\n    for (const key of keys) files.push({ criterionId: c.id, binaryKey: key, source: 'upload' });\n  }\n  if (hasExport) {\n    const chosen = plan.criteria.find(c => (c.index + 1) + '. ' + c.title === answers?.attachExport);\n    if (!chosen) throw new Error('Choose the criterion that the exported workflow belongs to.');\n    files.push({ criterionId: chosen.id, binaryKey: 'workflowExport', source: 'n8n-export' });\n  }\n  if (!files.length) throw new Error('No file was received. Add at least one file and submit the form again.');\n  return files;\n};\nconst plan=$('Plan delivery').first().json,page=$input.first(),exported=$('Remove credentials from export').isExecuted?$('Remove credentials from export').first():null;\nconst files=assign(plan,page.json,Object.keys(page.binary||{}),!!exported),out=[];\nfor(const f of files){const binary=f.source==='upload'?page.binary[f.binaryKey]:exported.binary.workflowExport;\n  const bytes=f.source==='upload'?await this.helpers.getBinaryDataBuffer(0,f.binaryKey):Buffer.from(binary.data,'base64');\n  out.push({json:{criterionId:f.criterionId,source:f.source,fileName:binary.fileName||'file',fileSize:bytes.length},binary:{data:binary}});}\nreturn out;"
+      }
+    },
+    {
+      "id": "pt-signoff-9",
+      "name": "Hash file",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        160
+      ],
+      "parameters": {
+        "action": "hash",
+        "type": "SHA256",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "dataPropertyName": "sha256",
+        "encoding": "hex"
+      },
+      "notes": "SHA-256 of the actual bytes of each file.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-10",
+      "name": "Keep original in Google Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1980,
+        380
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "upload",
+        "inputDataFieldName": "data",
+        "name": "={{ $json.fileName }}",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list",
+          "cachedResultName": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "root",
+          "mode": "list",
+          "cachedResultName": "/ (Root folder)"
+        },
+        "options": {}
+      },
+      "notes": "Select your Google Drive credential and a folder you share with the client. No Google account? Deactivate this node: each file is then referenced by its SHA-256 and you send the file yourself.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-11",
+      "name": "Pair digest with original",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        2420,
+        200
+      ],
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "notes": "Waits for both the digest and the stored original of each file.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-12",
+      "name": "Freeze request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const freeze=function freezeRequest(plan, answers, files, entry) {\n  const drive = /^[A-Za-z0-9_-]{10,200}$/;\n  const fileRows = files.map(f => {\n    if (!/^[a-f0-9]{64}$/.test(f.sha256 || '') || !Number.isSafeInteger(f.size) || f.size < 0 || typeof f.name !== 'string' || !f.name) throw new Error('A file is missing its name, size or SHA-256.');\n    const reference = f.driveFileId === undefined ? 'urn:sha256:' + f.sha256 : drive.test(f.driveFileId) ? 'https://drive.google.com/file/d/' + f.driveFileId + '/view' : null;\n    if (!reference) throw new Error('Google Drive did not return a file ID for ' + f.name + '.');\n    return { criterionId: f.criterionId, reference, name: f.name.slice(0, 255), size: f.size, sha256: f.sha256 };\n  });\n  const materials = plan.criteria.map(c => {\n    const own = fileRows.filter(f => f.criterionId === c.id).map(({ criterionId, ...file }) => file);\n    const summary = String(answers?.['summary_' + c.index] ?? '').trim() || c.previous?.summary || '';\n    if (!own.length && c.previous) return { criterionId: c.id, summary, references: c.previous.references, files: c.previous.files };\n    return { criterionId: c.id, summary, references: own.map(f => f.reference), files: own };\n  });\n  const content = JSON.stringify([plan.projectId, plan.round, plan.summary, materials.map(m => [m.criterionId, m.summary, m.files.map(f => [f.name, f.size, f.sha256])])]);\n  if (entry.frozen && entry.frozen.content === content && entry.frozen.request?.projectId === plan.projectId) return { request: entry.frozen.request, reused: true };\n  const valid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;\n  if (!valid.test(entry.next || '')) throw new Error('No reserved request identity. Start the form again from its first page.');\n  const request = { requestId: entry.next, projectId: plan.projectId, workflowReference: 'n8n-client-signoff:' + plan.projectId, summary: plan.summary, materials };\n  entry.frozen = { content, request };\n  entry.next = null;\n  return { request, reused: false };\n};\nconst plan=$('Plan delivery').first().json;\nconst files=$input.all().map(({json:j})=>({criterionId:j.criterionId,name:j.fileName,size:j.fileSize,sha256:j.sha256,...(j.kind==='drive#file'?{driveFileId:String(j.id||'')}:{})}));\nconst journal=$getWorkflowStaticData('global');const entry=journal.projects&&journal.projects[plan.projectId];\nif(!entry||entry.round!==plan.round)throw new Error('The reserved request identity was not found. Start the form again from its first page.');\nconst frozen=freeze(plan,$('Add materials').first().json,files,entry);\nreturn [{json:frozen}];"
+      },
+      "notes": "Builds the request once. The same files for the same round always reuse the same request identity.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-13",
+      "name": "Prepare saved job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://prooftask.com/api/agents/v1/jobs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.request) }}",
+        "options": {
+          "timeout": 20000,
+          "allowUnauthorizedCerts": false,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false,
+              "maxRedirects": 0
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Select your Header Auth credential: Name = Authorization, Value = Bearer <your project-scoped ProofTask token>. Saves the job in ProofTask. Nothing is sent to the client here.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-14",
+      "name": "Review prepared job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const review=function reviewPrepared(plan, request, response) {\n  const origin = 'https://prooftask.com';\n  const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n  const link = path => typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? origin + path : '';\n  const anchor = url => '<p><a href=\"' + esc(url) + '\" target=\"_blank\">' + esc(url) + '</a></p>';\n  const fail = (status, title, message, url = plan.projectUrl, extra = {}) => ({ prepared: false, confirmPhrase: null, outcome: { status, title, message, url, sent: false }, ...extra,\n    fields: [{ fieldType: 'html', elementName: 'notPrepared', html: '<h3>' + esc(title) + '</h3><p>' + message + '</p>' + anchor(url) },\n      { fieldLabel: 'Nothing was sent to the client', fieldName: 'decision', fieldType: 'dropdown', requiredField: true, fieldOptions: { values: [{ option: 'Close' }] } }] });\n  const body = response?.body, code = response?.statusCode;\n  if (body?.nextAction === 'WAIT_FOR_HUMAN') return fail('WAIT_FOR_HUMAN', 'A person must act first', esc(body.requiredHumanAction || (body.error === 'AGENT_PAUSED'\n    ? 'Automation is paused for this project. A person reviews it and resumes automation in ProofTask.' : 'ProofTask needs a person to complete a step (' + (body.error || 'human step') + ').'))\n    + ' Nothing was sent. Run the form again after that step is done; this flow does not retry on its own.', link(body.humanUrl) || plan.projectUrl);\n  if (body?.error === 'AUTOMATION_JOB_CONFLICT') return fail('NOT_SENT', 'An earlier unsent draft used this identity', 'A different version was saved earlier under the same request identity and was never sent. '\n    + 'Run the form again: a new identity is reserved for this version.', plan.projectUrl, { retireIdentity: true });\n  if (typeof code === 'number' && code >= 400 && code < 500) return fail('NOT_SENT', 'ProofTask did not accept this delivery',\n    esc([body?.error, body?.detail || body?.reason || body?.message].filter(Boolean).join(': ') || 'HTTP ' + code) + '. Correct it and run the form again. Nothing was sent.');\n  const input = body?.prepared?.envelope?.input;\n  if ((code !== 200 && code !== 201) || !/^job_[a-f0-9]{64}$/.test(body?.id || '') || !input) return fail('UNKNOWN', 'The saved job could not be confirmed',\n    'ProofTask did not confirm that the job was saved. Nothing was sent to the client. Run the form again with the same files: the same request identity is reused, so no second job is created.');\n  // A job saved by an earlier run is tied to the project head and automation revision of that moment; the server would refuse it later.\n  if (body.prepared.envelope.expectedEventHash !== plan.headEventHash || body.prepared.envelope.automationRevision !== plan.automationRevision) return fail('NOT_SENT', 'An earlier unsent draft is out of date',\n    'The project changed after this delivery was first saved, so that saved job can no longer be sent. Nothing was sent. Run the form again: the delivery is saved afresh.', plan.projectUrl, { retireIdentity: true });\n  if (body.submitted !== false) return fail('WAITING_FOR_CLIENT', 'This delivery was already sent', 'This exact delivery was sent earlier. Nothing new was sent.');\n  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);\n  const items = v => (Array.isArray(v) ? v : []).map(m => [m.criterionId, m.summary, m.references, (m.files || []).map(f => [f.reference, f.name, f.size, f.sha256])]);\n  if (body.prepared.projectId !== plan.projectId || input.requestId !== request.requestId || input.agreementDigest !== plan.agreementDigest\n    || (input.previousSubmissionId ?? null) !== plan.previousSubmissionId || (input.respondsToReviewId ?? null) !== plan.respondsToReviewId\n    || input.summary !== request.summary || !same(items(input.items), items(request.materials)))\n    return fail('NOT_SENT', 'The project changed while you were filling the form', 'The job ProofTask saved does not match what this form built for the project state you saw. Nothing was sent. Run the form again.');\n  const size = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';\n  const titles = new Map(plan.criteria.map(c => [c.id, (c.index + 1) + '. ' + c.title]));\n  const confirmPhrase = 'Send job …' + body.id.slice(-8) + ' to ' + plan.clientName + ' for sign-off';\n  const html = '<h3>' + esc(plan.title) + '</h3><p><b>To:</b> ' + esc(plan.clientName) + '<br><b>This is:</b> '\n    + (plan.respondsToReviewId ? 'a revision answering the client\\'s request' + (plan.clientRequest ? ' (\"' + esc(plan.clientRequest.reason) + '\")' : '') : 'the first delivery for this agreement')\n    + '<br><b>Summary:</b> ' + esc(input.summary) + '</p>'\n    + input.items.map(m => '<p><b>' + esc(titles.get(m.criterionId) || m.criterionId) + '</b><br>' + esc(m.summary) + '</p><ul>'\n      + m.files.map(f => '<li>' + esc(f.name) + ' · ' + size(f.size) + '<br><code>sha256 ' + esc(f.sha256) + '</code><br>' + esc(f.reference) + '</li>').join('') + '</ul>').join('')\n    + '<p>ProofTask stores these names, sizes, SHA-256 digests and references, not the files. The client checks the originals and decides; nothing here accepts for them.'\n    + (plan.decisionSigning ? ' The client signs their decision personally.' : '') + '</p>'\n    + '<p><code>saved job ' + esc(body.id) + '</code><br><code>request ' + esc(input.requestId) + '</code></p>';\n  return { prepared: true, jobId: body.id, requestId: input.requestId, confirmPhrase, outcome: null,\n    fields: [{ fieldType: 'html', elementName: 'preparedJob', html },\n      { fieldLabel: 'Send exactly this to the client?', fieldName: 'decision', fieldType: 'dropdown', requiredField: true, fieldOptions: { values: [{ option: confirmPhrase }, { option: 'Do not send' }] } }] };\n};\nconst plan=$('Plan delivery').first().json,out=review(plan,$('Freeze request').first().json.request,$input.first().json);\nif(out.retireIdentity){const journal=$getWorkflowStaticData('global');const entry=journal.projects&&journal.projects[plan.projectId];if(entry&&entry.round===plan.round){entry.frozen=null;entry.next=null;}}\nreturn [{json:out}];"
+      }
+    },
+    {
+      "id": "pt-signoff-15",
+      "name": "Confirm sending",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        3300,
+        200
+      ],
+      "parameters": {
+        "operation": "page",
+        "defineForm": "json",
+        "jsonOutput": "={{ $json.fields }}",
+        "options": {
+          "formTitle": "={{ $json.prepared ? 'Check before sending' : 'Not sent' }}",
+          "formDescription": "={{ $json.prepared ? 'This is the exact delivery saved in ProofTask. It is sent only if you choose to send it.' : 'Read what happened below.' }}",
+          "buttonLabel": "Confirm"
+        }
+      },
+      "webhookId": "0837ab48-02f3-490f-a6f8-b5c3034741b0",
+      "notes": "The one deliberate confirmation. The choice names the saved job it sends.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-16",
+      "name": "Confirmed this job?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3520,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "confirmed",
+              "leftValue": "={{ $('Review prepared job').first().json.prepared === true && $json.decision === $('Review prepared job').first().json.confirmPhrase }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "pt-signoff-17",
+      "name": "Submit saved job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3740,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://prooftask.com/api/agents/v1/jobs/' + $('Review prepared job').first().json.jobId + '/submit' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ confirmed: true }) }}",
+        "options": {
+          "timeout": 20000,
+          "allowUnauthorizedCerts": false,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false,
+              "maxRedirects": 0
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Select your Header Auth credential: Name = Authorization, Value = Bearer <your project-scoped ProofTask token>. Sends exactly the saved job. It runs once; an unclear answer is settled by the read that follows.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-18",
+      "name": "Read project back",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3960,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://prooftask.com/api/agents/v1/projects/' + $('Plan delivery').first().json.projectId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000,
+          "allowUnauthorizedCerts": false,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false,
+              "maxRedirects": 0
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Select your Header Auth credential: Name = Authorization, Value = Bearer <your project-scoped ProofTask token>. Read-only. The delivery counts as sent only if this read shows it.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-19",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4180,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const result=function signoffResult(plan, reviewed, decision, submit, readback) {\n  const origin = 'https://prooftask.com';\n  const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n  const link = path => typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? origin + path : '';\n  const page = o => ({ ...o, html: '<h2>' + esc(o.title) + '</h2><p>' + o.message + '</p>' + (o.url ? '<p><a href=\"' + esc(o.url) + '\" target=\"_blank\">' + esc(o.url) + '</a></p>' : '') });\n  if (!plan?.ready) return page(plan?.outcome || { status: 'UNKNOWN', title: 'Nothing was sent', message: 'The project could not be read.', url: '', sent: false });\n  if (!reviewed?.prepared) return page(reviewed?.outcome || { status: 'UNKNOWN', title: 'Nothing was sent', message: 'The delivery was not prepared.', url: plan.projectUrl, sent: false });\n  if (decision !== reviewed.confirmPhrase || !submit) return page({ status: 'NOT_SENT', title: 'Nothing was sent',\n    message: 'You chose not to send. The saved job ' + esc(reviewed.jobId) + ' stays unsent. Run the form again when the delivery is ready.', url: plan.projectUrl, sent: false });\n  const view = readback?.statusCode === 200 ? readback.body : null, t = view?.project;\n  const landed = !!t && t.taskId === plan.projectId && t.submission?.requestId === reviewed.requestId;\n  if (landed) {\n    const next = view.nextAction || {};\n    const url = next.responsibleParty === 'BUYER' && link(next.humanUrl) || link(view.humanUrl) || plan.projectUrl;\n    return page({ status: 'SENT', title: 'Sent to ' + plan.clientName + ' for sign-off', sent: true, url, jobId: reviewed.jobId, submissionId: t.submission.id,\n      message: 'ProofTask recorded this delivery' + (submit.statusCode === 200 ? '' : ' (confirmed by reading the project back after an uncertain response)') + '. The client reviews it at the link below, signed in with their own account. '\n        + 'Sending is not acceptance: only the client\\'s explicit decision counts.' });\n  }\n  const body = submit.body;\n  // A definite refusal means this saved job will not be sent; the next run saves the delivery afresh under a new identity.\n  const refused = !!view && typeof submit.statusCode === 'number' && submit.statusCode >= 400 && submit.statusCode < 500;\n  const blocked = (Array.isArray(view?.blockedActions) ? view.blockedActions : []).find(b => b?.action === 'SUBMIT_MATERIALS' && b.nextAction === 'WAIT_FOR_HUMAN');\n  if (body?.nextAction === 'WAIT_FOR_HUMAN' || blocked || view?.automation?.mode === 'HUMAN') return page({ status: 'WAIT_FOR_HUMAN', title: 'A person must act first', sent: false, retireIdentity: refused,\n    url: link(body?.humanUrl) || link(blocked?.humanUrl) || plan.projectUrl,\n    message: esc(body?.requiredHumanAction || blocked?.requiredHumanAction || (body?.error === 'AGENT_PAUSED' || view?.automation?.mode === 'HUMAN' ? 'Automation is paused for this project. A person reviews it and resumes automation in ProofTask.' : 'ProofTask needs a person to complete a step (' + (body?.error || 'human step') + ').'))\n      + ' Nothing was sent. Run the form again after that step is done; this flow does not retry on its own.' });\n  if (view) return page({ status: 'NOT_SENT', title: 'Not sent', sent: false, url: plan.projectUrl, retireIdentity: refused,\n    message: 'The project does not show this delivery' + (body?.error ? ' (' + esc(body.error) + ')' : '') + '. Nothing reached the client. '\n      + (refused ? 'ProofTask refused this saved job. Run the form again: the delivery is saved afresh.' : 'Run the form again with the same files: the saved request is reused, so no second job is created.') });\n  return page({ status: 'UNKNOWN', title: 'Not confirmed', sent: false, url: plan.projectUrl,\n    message: 'The project could not be read back, so it is unknown whether the delivery reached the client. Do not assume it was sent. Run the form again: it reads the project first and will not send a second copy.' });\n};\nconst ran=name=>$(name).isExecuted?$(name).first().json:null;\nconst plan=$('Plan delivery').first().json,sent=ran('Submit saved job');\nconst out=result(plan,ran('Review prepared job'),(ran('Confirm sending')||{}).decision,sent,sent?ran('Read project back'):null);\nif(out.retireIdentity){const journal=$getWorkflowStaticData('global');const entry=journal.projects&&journal.projects[plan.projectId];if(entry&&entry.round===plan.round){entry.frozen=null;entry.next=null;}}\nreturn [{json:out}];"
+      }
+    },
+    {
+      "id": "pt-signoff-20",
+      "name": "Show result",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        4400,
+        300
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ $json.html }}"
+      },
+      "webhookId": "368487d3-c103-4901-a207-2c52391fa555"
+    },
+    {
+      "id": "pt-signoff-21",
+      "name": "Start here",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -60
+      ],
+      "parameters": {
+        "content": "## Send a delivery to your client for sign-off\n\nFor automation consultants and freelancers who hand work over to a client. Open the form, name the ProofTask project, add the files for each agreed criterion, check the exact delivery and confirm once. The client then accepts or asks for changes in ProofTask, and you get a signed record of that decision.\n\n### How it works\n1. The form reads the project and builds one section per criterion from the agreement itself.\n2. n8n computes each file's size and SHA-256 from the uploaded bytes. No JSON to write and no script to run.\n3. ProofTask saves the delivery as a job. You see exactly that job and choose to send it.\n4. If the client asks for changes, run the same form for the same project: the revision answers that request.\n\n### Setup (about 5 minutes)\n1. In ProofTask, authorize an Agent for your project with **Submit materials** and copy the token.\n2. In n8n, create a **Header Auth** credential: Name `Authorization`, Value `Bearer <token>`. Select it on the four HTTP Request nodes.\n3. Select your Google Drive credential and a shared folder on **Keep original in Google Drive**, or deactivate that node.\n4. Publish the workflow and open the form's Production URL.\n\n[Full guide](https://github.com/cognitive-emergence/prooftask-integrations/blob/main/n8n/CLIENT_SIGNOFF.md)\n\nNothing here accepts, signs or pays for the client. If a person must act first, the form says who and where, and stops.",
+        "width": 600,
+        "height": 900,
+        "color": 1
+      }
+    },
+    {
+      "id": "pt-signoff-22",
+      "name": "Read and plan",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        120
+      ],
+      "parameters": {
+        "content": "## 1. Read the project\nOnly reads. Stops with a clear page when the delivery is already with the client, already accepted, or waiting for a person (for example a personal signature).",
+        "width": 660,
+        "height": 400,
+        "color": 7
+      }
+    },
+    {
+      "id": "pt-signoff-23",
+      "name": "Optional export",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        840,
+        -60
+      ],
+      "parameters": {
+        "content": "## Optional: attach an n8n workflow\nExports the named workflow from your own instance without credential bindings.",
+        "width": 660,
+        "height": 200,
+        "color": 7
+      }
+    },
+    {
+      "id": "pt-signoff-24",
+      "name": "Materials",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        60
+      ],
+      "parameters": {
+        "content": "## 2. Files for each criterion\nUploads are hashed in n8n. Originals go to your Drive folder, or stay with you if the Drive node is deactivated.",
+        "width": 1080,
+        "height": 500,
+        "color": 7
+      }
+    },
+    {
+      "id": "pt-signoff-25",
+      "name": "Prepare and confirm",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2600,
+        60
+      ],
+      "parameters": {
+        "content": "## 3. Save, show, confirm\nThe request is frozen with one identity, saved as a job, and shown to you. Sending needs your explicit choice of that job.",
+        "width": 1080,
+        "height": 360,
+        "color": 7
+      }
+    },
+    {
+      "id": "pt-signoff-26",
+      "name": "Send and verify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3700,
+        -40
+      ],
+      "parameters": {
+        "content": "## 4. Send and read back\nThe saved job is submitted once. The result page reports \"sent\" only when the project itself shows this delivery, and gives you the client's review link.",
+        "width": 880,
+        "height": 520,
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Send a delivery for sign-off": {
+      "main": [
+        [
+          {
+            "node": "Read project",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read project": {
+      "main": [
+        [
+          {
+            "node": "Plan delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan delivery": {
+      "main": [
+        [
+          {
+            "node": "Ready to send?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready to send?": {
+      "main": [
+        [
+          {
+            "node": "Export a workflow?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Export a workflow?": {
+      "main": [
+        [
+          {
+            "node": "Get workflow from this n8n",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Add materials",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get workflow from this n8n": {
+      "main": [
+        [
+          {
+            "node": "Remove credentials from export",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove credentials from export": {
+      "main": [
+        [
+          {
+            "node": "Add materials",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add materials": {
+      "main": [
+        [
+          {
+            "node": "One item per file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per file": {
+      "main": [
+        [
+          {
+            "node": "Hash file",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Keep original in Google Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hash file": {
+      "main": [
+        [
+          {
+            "node": "Pair digest with original",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pair digest with original": {
+      "main": [
+        [
+          {
+            "node": "Freeze request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep original in Google Drive": {
+      "main": [
+        [
+          {
+            "node": "Pair digest with original",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Freeze request": {
+      "main": [
+        [
+          {
+            "node": "Prepare saved job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare saved job": {
+      "main": [
+        [
+          {
+            "node": "Review prepared job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review prepared job": {
+      "main": [
+        [
+          {
+            "node": "Confirm sending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm sending": {
+      "main": [
+        [
+          {
+            "node": "Confirmed this job?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirmed this job?": {
+      "main": [
+        [
+          {
+            "node": "Submit saved job",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit saved job": {
+      "main": [
+        [
+          {
+            "node": "Read project back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read project back": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result": {
+      "main": [
+        [
+          {
+            "node": "Show result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {},
+  "tags": []
+}

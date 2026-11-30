@@ -1,0 +1,433 @@
+{
+  "name": "Get notified when a client decides on a ProofTask delivery",
+  "nodes": [
+    {
+      "id": "pt-signoff-notify-0",
+      "name": "Project event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "prooftask-client-decision",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "webhookId": "c3191ad0-1a22-480c-a5d4-1e09ee898e3f",
+      "notes": "Use this HTTPS Production URL as the target when you create the ProofTask webhook subscription.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-notify-1",
+      "name": "Exact signed bytes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const hook=$input.first();const raw=await this.helpers.getBinaryDataBuffer(0,'data');\nif(raw.length>8192)throw new Error('EVENT_TOO_LARGE');\nreturn [{json:{rawBody:raw.toString('utf8'),timestamp:hook.json.headers['prooftask-timestamp'],signature:hook.json.headers['prooftask-signature']}}];"
+      }
+    },
+    {
+      "id": "pt-signoff-notify-2",
+      "name": "Subscription",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "subscription",
+              "name": "subscriptionId",
+              "value": "REPLACE_SUBSCRIPTION_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "notes": "Paste the subscription ID (wh_…) that ProofTask returned when you created the subscription.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-notify-3",
+      "name": "Verify event",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://prooftask.com/api/agents/v1/webhooks/' + encodeURIComponent($json.subscriptionId) + '/verify' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({rawBody:$json.rawBody,timestamp:$json.timestamp,signature:$json.signature}) }}",
+        "options": {
+          "timeout": 20000,
+          "allowUnauthorizedCerts": false,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false,
+              "maxRedirects": 0
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "neverError": false
+            }
+          }
+        }
+      },
+      "notes": "Select your Header Auth credential: Name = Authorization, Value = Bearer <your project-scoped ProofTask token>. Use the token that created the subscription. A forged, changed, expired or test event fails here and nothing is notified.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-notify-4",
+      "name": "Read saved deliveries",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://prooftask.com/api/agents/v1/jobs?projectId=' + encodeURIComponent($json.event.projectId) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000,
+          "allowUnauthorizedCerts": false,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false,
+              "maxRedirects": 0
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Select your Header Auth credential: Name = Authorization, Value = Bearer <your project-scoped ProofTask token>. Read-only. The decision is taken from the saved delivery, not from the event.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-notify-5",
+      "name": "Read client comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://prooftask.com/api/agents/v1/projects/' + encodeURIComponent($('Verify event').first().json.event.projectId) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000,
+          "allowUnauthorizedCerts": false,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false,
+              "maxRedirects": 0
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Select your Header Auth credential: Name = Authorization, Value = Bearer <your project-scoped ProofTask token>. Read-only.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-notify-6",
+      "name": "Acknowledge verified event",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "notes": "Answers ProofTask only after the event was verified and the delivery was read. An unverified call never gets this far and receives an error.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-notify-7",
+      "name": "Decision notice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const notice=function decisionNotice(projectId, jobsResponse, projectResponse) {\n  const origin = 'https://prooftask.com';\n  const link = path => typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? origin + path : '';\n  const base = { projectId: /^delivery_[a-f0-9-]{36}$/.test(projectId || '') ? projectId : null, accepted: false, paymentVerified: false, recordVerified: false };\n  const unknown = why => ({ ...base, status: 'UNKNOWN', notify: true, key: (base.projectId || 'workspace') + ':UNKNOWN', url: '', jobId: null, submissionId: null, subject: 'ProofTask: status unknown',\n    text: 'ProofTask status UNKNOWN' + (base.projectId ? ' for ' + base.projectId : '') + '.\\n' + why + '\\nThis is not acceptance. Check the Header Auth credential and its expiry, then open ' + origin + '/agents.' });\n  const jobs = jobsResponse?.body;\n  if (!base.projectId || jobsResponse?.statusCode !== 200 || !Array.isArray(jobs)) return unknown('The saved deliveries could not be read (' + (jobs?.error || jobsResponse?.statusCode || 'no response') + ').');\n  const applied = jobs.filter(j => j?.submitted === true && j.appliesToSavedSubmission === true);\n  if (!applied.length) return { ...base, status: 'NO_CURRENT_DELIVERY', notify: false, key: projectId + ':NONE', url: '', jobId: null, submissionId: null, subject: '', text: '' };\n  const job = applied[0], current = job.current, next = job.continuation;\n  if (applied.length !== 1 || !/^job_[a-f0-9]{64}$/.test(job.id || '') || current?.projectId !== projectId || typeof current.state !== 'string' || !current.submissionId\n    || next?.schema !== 'prooftask.automation-continuation/v1' || typeof next.nextAction !== 'string') return unknown('The saved delivery did not match this project or the supported contract.');\n  const decision = job.decisionForSavedSubmission ?? null;\n  const accepted = decision === 'ACCEPT' && current.state === 'BUYER_CONFIRMED' && next.acceptedForSavedSubmission === true && next.nextAction === 'RECORD_ACCEPTANCE';\n  if ((next.acceptedForSavedSubmission === true || next.nextAction === 'RECORD_ACCEPTANCE') && !accepted) return unknown('The acceptance facts for the saved delivery conflict. Open the project before relying on any status.');\n  const status = accepted ? 'ACCEPTED'\n    : next.nextAction === 'PREPARE_CORRECTION' && decision === 'REQUEST_CHANGES' ? 'CHANGES_REQUESTED'\n    : next.nextAction === 'PREPARE_CORRECTION' && decision === 'REQUEST_EVIDENCE' ? 'EVIDENCE_REQUESTED'\n    : next.nextAction === 'RECORD_REJECTION' && decision === 'REJECT' ? 'REJECTED'\n    : next.nextAction === 'WAIT_FOR_BUYER' && decision === null ? 'WAITING_FOR_CLIENT'\n    : next.nextAction === 'WAIT_FOR_HUMAN' ? 'WAIT_FOR_HUMAN'\n    : next.nextAction === 'REVIEW_CURRENT_PROJECT' ? 'REVIEW_NEEDED' : null;\n  if (!status) return unknown('The saved delivery returned an unsupported next step (' + next.nextAction + ').');\n  const view = projectResponse?.statusCode === 200 ? projectResponse.body : null, t = view?.project?.taskId === projectId ? view.project : null;\n  const title = t?.agreement?.title ? '\"' + t.agreement.title + '\"' : projectId, client = t?.agreement?.buyer?.legalName || 'The client';\n  const review = t?.review?.id === current.reviewId && t.review.payload?.submissionId === current.submissionId && t.review.payload.action === decision ? t.review.payload : null;\n  const names = new Map((t?.agreement?.criteria || []).map(c => [c.id, c.title]));\n  const lines = review ? (review.criteria || []).filter(c => status === 'ACCEPTED' || c.verdict !== 'MET')\n    .map(c => '• ' + (names.get(c.criterionId) || c.criterionId) + ': ' + String(c.verdict).replace(/_/g, ' ').toLowerCase() + (c.note ? ' — ' + c.note : '')) : [];\n  const url = link(current.humanUrl) || link(view?.humanUrl) || origin + '/';\n  const headline = { ACCEPTED: client + ' accepted the delivery for ' + title + '.', CHANGES_REQUESTED: client + ' asked for changes on ' + title + '.', EVIDENCE_REQUESTED: client + ' asked for more evidence on ' + title + '.',\n    REJECTED: client + ' rejected the delivery for ' + title + '.', WAITING_FOR_CLIENT: 'The delivery for ' + title + ' is waiting for the client.', WAIT_FOR_HUMAN: 'A person must act on ' + title + '.',\n    REVIEW_NEEDED: 'The project ' + title + ' needs your review (state ' + current.state + ').' }[status];\n  const follow = { ACCEPTED: 'This decision applies to exactly this delivery. Acceptance is not payment, and the signed record is issued separately.',\n    CHANGES_REQUESTED: 'Fix what the client named, then run the sign-off form again for the same project: the revision is tied to this request.',\n    EVIDENCE_REQUESTED: 'Add the evidence the client named, then run the sign-off form again for the same project: the revision is tied to this request.',\n    REJECTED: 'The client recorded a rejection. Open the project; do not treat this as completed work.', WAITING_FOR_CLIENT: 'No decision yet.',\n    WAIT_FOR_HUMAN: 'Open the link and complete the step in ProofTask. Automation does not retry it.', REVIEW_NEEDED: 'Open the project before relying on any earlier decision.' }[status];\n  const text = ['ProofTask: ' + headline, 'Decision: ' + (decision || 'none yet') + ' — for the delivery sent as job …' + job.id.slice(-8) + ' (submission ' + current.submissionId + ').',\n    ...(review ? ['Client\\'s comment: ' + review.reason, ...lines] : decision ? ['The client\\'s comments could not be read; open the project.'] : []), 'Project: ' + url, follow].join('\\n');\n  return { ...base, status, accepted, notify: status !== 'WAITING_FOR_CLIENT', key: [projectId, job.id, status, current.reviewId || ''].join(':'), url, jobId: job.id, requestId: job.requestId || null,\n    submissionId: current.submissionId, reviewId: current.reviewId || null, decision, state: current.state, observedAt: current.observedAt || null, subject: 'ProofTask: ' + headline, text };\n};\nconst fresh=function newNotices(notices, memory) {\n  const last = memory.last && typeof memory.last === 'object' ? memory.last : (memory.last = {});\n  const fresh = [];\n  for (const notice of notices) {\n    const id = notice.projectId || 'workspace';\n    if (last[id] === notice.key) continue;\n    last[id] = notice.key;\n    if (notice.notify) fresh.push(notice);\n  }\n  const ids = Object.keys(last);\n  if (ids.length > 500) for (const id of ids.slice(0, ids.length - 500)) delete last[id];\n  return fresh;\n};\nconst notices=$('Read saved deliveries').all().map((item,i)=>notice($('Verify event').first().json.event.projectId,item.json,$('Read client comments').all()[i]?$('Read client comments').all()[i].json:null));\nreturn fresh(notices,$getWorkflowStaticData('global')).map(json=>({json}));"
+      },
+      "notes": "One message per decision. A repeated event does not notify twice. A failed read says UNKNOWN, never accepted.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-notify-8",
+      "name": "Tell me in Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1760,
+        220
+      ],
+      "parameters": {
+        "authentication": "accessToken",
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "id"
+        },
+        "messageType": "text",
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "mrkdwn": false,
+          "link_names": false,
+          "unfurl_links": false,
+          "unfurl_media": false
+        }
+      },
+      "notes": "Select a Slack credential and your own channel. The message holds the decision, the client's comments and the project link.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-notify-9",
+      "name": "Tell me by email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1760,
+        420
+      ],
+      "parameters": {
+        "resource": "email",
+        "operation": "send",
+        "fromEmail": "",
+        "toEmail": "",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "disabled": true,
+      "notes": "Optional. Activate, select an SMTP credential and set From and To.",
+      "notesInFlow": true
+    },
+    {
+      "id": "pt-signoff-notify-10",
+      "name": "Start here",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        40
+      ],
+      "parameters": {
+        "content": "## Tell me when the client decides\n\nCompanion to **Send client deliveries for sign-off**. When the client accepts, asks for changes or rejects, ProofTask calls this webhook. The workflow verifies the signed event, reads the saved delivery and the client's comments, and messages you.\n\n### Setup\n1. Select the same **Header Auth** credential on the three HTTP Request nodes.\n2. Publish the workflow and copy the webhook's Production URL (public HTTPS).\n3. Create a ProofTask webhook subscription for your project with that URL, then paste its ID into **Subscription**.\n4. Select your Slack credential and channel, or activate the email node.\n\nNo public URL? Use the scheduled status check instead. [Full guide](https://github.com/cognitive-emergence/prooftask-integrations/blob/main/n8n/CLIENT_SIGNOFF.md)\n\nA notification is information for you. It never accepts, submits or pays.",
+        "width": 600,
+        "height": 640,
+        "color": 1
+      }
+    },
+    {
+      "id": "pt-signoff-notify-11",
+      "name": "Verify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        140
+      ],
+      "parameters": {
+        "content": "## 1. Verify the exact bytes\nThe raw body and signature are checked by ProofTask before anything else runs.",
+        "width": 660,
+        "height": 360,
+        "color": 7
+      }
+    },
+    {
+      "id": "pt-signoff-notify-12",
+      "name": "Read",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        840,
+        140
+      ],
+      "parameters": {
+        "content": "## 2. Read the saved delivery\nThe decision is read fresh and tied to the exact delivery you sent.",
+        "width": 640,
+        "height": 360,
+        "color": 7
+      }
+    },
+    {
+      "id": "pt-signoff-notify-13",
+      "name": "Notify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        100
+      ],
+      "parameters": {
+        "content": "## 3. Notify once\nSlack by default; email is optional.",
+        "width": 480,
+        "height": 500,
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Project event": {
+      "main": [
+        [
+          {
+            "node": "Exact signed bytes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Exact signed bytes": {
+      "main": [
+        [
+          {
+            "node": "Subscription",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Subscription": {
+      "main": [
+        [
+          {
+            "node": "Verify event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify event": {
+      "main": [
+        [
+          {
+            "node": "Read saved deliveries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read saved deliveries": {
+      "main": [
+        [
+          {
+            "node": "Read client comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read client comments": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge verified event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Acknowledge verified event": {
+      "main": [
+        [
+          {
+            "node": "Decision notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision notice": {
+      "main": [
+        [
+          {
+            "node": "Tell me in Slack",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Tell me by email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {},
+  "tags": []
+}
