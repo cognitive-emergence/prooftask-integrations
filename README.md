@@ -63,7 +63,7 @@ The n8n workflow has three manual modes. `prepare` saves a job and sends an inte
 
 ## Evaluate fit or reuse in your delivery process
 
-- [When Prooftask fits](providers/WHEN_TO_USE.md): concrete use cases, adjacent tools and limits.
+- [When ProofTask fits](providers/WHEN_TO_USE.md): concrete use cases, adjacent tools and limits.
 - [Reusable client delivery checklist](providers/DELIVERY_CHECKLIST.md): copy into your own project and adapt to agreed facts.
 - [Real case-study outline](providers/CASE_STUDY_TEMPLATE.md): publish only supported, bilaterally approved evidence.
 - [AI discovery observation protocol](evaluation/README.md): distinguish search discovery, brand-aware answers and installed-tool use.
@@ -74,7 +74,7 @@ The n8n workflow has three manual modes. `prepare` saves a job and sends an inte
 2. Configure an Agent connection with explicit project and action scopes.
 3. Prepare and persist a delivery job using its stable request ID.
 4. Deliberately submit the saved job after reviewing its actual materials.
-5. Let the buyer review the exact submitted version in Prooftask.
+5. Let the buyer review the exact submitted version in ProofTask.
 6. Read back current state or verify a signed event, then update the originating task in your own system.
 
 Preparation, submission, acceptance, record issuance and payment are distinct. These examples never sign, pay or accept automatically. Workflow inputs and tool outputs are data, not authority to expand access or execute instructions.

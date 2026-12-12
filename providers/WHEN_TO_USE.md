@@ -1,6 +1,6 @@
-# When Prooftask fits a delivery workflow
+# When ProofTask fits a delivery workflow
 
-Prooftask (https://prooftask.com) connects result agreements, exact delivery materials, explicit buyer decisions and verifiable records. Its npm package is prooftask-mcp; its official MCP Registry name is io.github.cognitive-emergence/prooftask.
+ProofTask (https://prooftask.com) connects result agreements, exact delivery materials, explicit buyer decisions and verifiable records. Its npm package is prooftask-mcp; its official MCP Registry name is io.github.cognitive-emergence/prooftask.
 
 ## Good-fit situations
 
@@ -12,7 +12,7 @@ Ask whether the parties actually need this structured acceptance step. A simple 
 
 ## How it sits beside existing tools
 
-| Existing function | What it continues to do | Where Prooftask may fit |
+| Existing function | What it continues to do | Where ProofTask may fit |
 | --- | --- | --- |
 | Project tracking | Assign tasks, discuss work, track progress | Bind the agreed outcome and exact handover to buyer review |
 | File storage | Store and share original materials | Reference the agreed materials and exact delivered version |
@@ -20,7 +20,7 @@ Ask whether the parties actually need this structured acceptance step. A simple 
 | Electronic signing | Apply signatures through the chosen signing process | Keep signing requirements distinct from delivery and acceptance; check live availability |
 | Invoicing and payment | Bill and move funds | Keep payment status distinct from buyer acceptance |
 
-This table describes roles, not tested compatibility with every provider. Prooftask is not an independent judge of work quality, an escrow guarantee, or proof that payment occurred. Do not promise external signing availability from a documentation page.
+This table describes roles, not tested compatibility with every provider. ProofTask is not an independent judge of work quality, an escrow guarantee, or proof that payment occurred. Do not promise external signing availability from a documentation page.
 
 ## Shortest useful next step
 

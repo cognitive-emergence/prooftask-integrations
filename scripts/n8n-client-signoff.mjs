@@ -2,10 +2,11 @@
 // Builders embed these functions with Function#toString(), so each one is self-contained.
 
 /** Read the project the consultant named and decide whether a delivery can be prepared now. */
-export function planDelivery(form, response, journal, makeId) {
-  const origin = 'https://prooftask.com';
+export function planDelivery(form, response, journal, makeId, baseUrl) {
+  const origin = (b => /^https:\/\/[^\s/?#@]+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(b) ? b : 'https://prooftask.com')(String(baseUrl ?? '').trim().replace(/\/+$/, ''));
   const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const link = path => typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? origin + path : '';
+  // humanUrl is absolute since API 2026-12-05 and was a path before; accept both, but only on the configured ProofTask address.
+  const link = url => typeof url !== 'string' ? '' : url.startsWith('/') && !url.startsWith('//') ? origin + url : url.startsWith(origin + '/') ? url : '';
   const stop = (status, title, message, url = '') => ({ ready: false, outcome: { status, title, message, url, sent: false } });
   const projectId = (String(form?.project ?? '').match(/delivery_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}/) || [''])[0];
   const summary = String(form?.summary ?? '').trim();
@@ -72,7 +73,7 @@ export function planDelivery(form, response, journal, makeId) {
   entry.at = new Date().toISOString();
   const known = Object.keys(projects);
   if (known.length > 50) for (const id of known.sort((a, b) => String(projects[a].at).localeCompare(String(projects[b].at))).slice(0, known.length - 50)) delete projects[id];
-  return { ready: true, projectId, projectUrl, title, clientName: String(t.agreement.buyer?.legalName || 'the client'), agreementDigest: t.agreement.digest, state: t.state,
+  return { ready: true, origin, projectId, projectUrl, title, clientName: String(t.agreement.buyer?.legalName || 'the client'), agreementDigest: t.agreement.digest, state: t.state,
     previousSubmissionId: previous?.id ?? null, respondsToReviewId: correcting ? review.id : null,
     clientRequest: correcting ? { action: review.payload.action, reason: review.payload.reason } : null,
     decisionSigning: steps.some(s => s?.step === 'SIGN_DECISION'), headEventHash: t.headEventHash ?? null, automationRevision: body.automation.revision ?? null, summary, exportWorkflow, criteria, fields, round, reservedRequestId: entry.next };
@@ -138,9 +139,10 @@ export function freezeRequest(plan, answers, files, entry) {
 
 /** Compare the job the server saved with what was built, then describe exactly that job for the person. */
 export function reviewPrepared(plan, request, response) {
-  const origin = 'https://prooftask.com';
+  const origin = (b => /^https:\/\/[^\s/?#@]+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(b) ? b : 'https://prooftask.com')(String(plan?.origin ?? '').trim().replace(/\/+$/, ''));
   const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const link = path => typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? origin + path : '';
+  // humanUrl is absolute since API 2026-12-05 and was a path before; accept both, but only on the configured ProofTask address.
+  const link = url => typeof url !== 'string' ? '' : url.startsWith('/') && !url.startsWith('//') ? origin + url : url.startsWith(origin + '/') ? url : '';
   const anchor = url => '<p><a href="' + esc(url) + '" target="_blank">' + esc(url) + '</a></p>';
   const fail = (status, title, message, url = plan.projectUrl, extra = {}) => ({ prepared: false, confirmPhrase: null, outcome: { status, title, message, url, sent: false }, ...extra,
     fields: [{ fieldType: 'html', elementName: 'notPrepared', html: '<h3>' + esc(title) + '</h3><p>' + message + '</p>' + anchor(url) },
@@ -184,9 +186,10 @@ export function reviewPrepared(plan, request, response) {
 
 /** Final page. A delivery counts as sent only when the project readback shows this exact request. */
 export function signoffResult(plan, reviewed, decision, submit, readback) {
-  const origin = 'https://prooftask.com';
+  const origin = (b => /^https:\/\/[^\s/?#@]+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(b) ? b : 'https://prooftask.com')(String(plan?.origin ?? '').trim().replace(/\/+$/, ''));
   const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const link = path => typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? origin + path : '';
+  // humanUrl is absolute since API 2026-12-05 and was a path before; accept both, but only on the configured ProofTask address.
+  const link = url => typeof url !== 'string' ? '' : url.startsWith('/') && !url.startsWith('//') ? origin + url : url.startsWith(origin + '/') ? url : '';
   const page = o => ({ ...o, html: '<h2>' + esc(o.title) + '</h2><p>' + o.message + '</p>' + (o.url ? '<p><a href="' + esc(o.url) + '" target="_blank">' + esc(o.url) + '</a></p>' : '') });
   if (!plan?.ready) return page(plan?.outcome || { status: 'UNKNOWN', title: 'Nothing was sent', message: 'The project could not be read.', url: '', sent: false });
   if (!reviewed?.prepared) return page(reviewed?.outcome || { status: 'UNKNOWN', title: 'Nothing was sent', message: 'The delivery was not prepared.', url: plan.projectUrl, sent: false });
@@ -217,9 +220,10 @@ export function signoffResult(plan, reviewed, decision, submit, readback) {
 }
 
 /** One notice per project from a saved-jobs read and a project read. A failed read is UNKNOWN, never acceptance. */
-export function decisionNotice(projectId, jobsResponse, projectResponse) {
-  const origin = 'https://prooftask.com';
-  const link = path => typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? origin + path : '';
+export function decisionNotice(projectId, jobsResponse, projectResponse, baseUrl) {
+  const origin = (b => /^https:\/\/[^\s/?#@]+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(b) ? b : 'https://prooftask.com')(String(baseUrl ?? '').trim().replace(/\/+$/, ''));
+  // humanUrl is absolute since API 2026-12-05 and was a path before; accept both, but only on the configured ProofTask address.
+  const link = url => typeof url !== 'string' ? '' : url.startsWith('/') && !url.startsWith('//') ? origin + url : url.startsWith(origin + '/') ? url : '';
   const base = { projectId: /^delivery_[a-f0-9-]{36}$/.test(projectId || '') ? projectId : null, accepted: false, paymentVerified: false, recordVerified: false };
   const unknown = why => ({ ...base, status: 'UNKNOWN', notify: true, key: (base.projectId || 'workspace') + ':UNKNOWN', url: '', jobId: null, submissionId: null, subject: 'ProofTask: status unknown',
     text: 'ProofTask status UNKNOWN' + (base.projectId ? ' for ' + base.projectId : '') + '.\n' + why + '\nThis is not acceptance. Check the Header Auth credential and its expiry, then open ' + origin + '/agents.' });

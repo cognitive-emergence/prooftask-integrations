@@ -31,9 +31,9 @@ Copy this document into your project's README or delivery folder. Replace bracke
 - [ ] Track payment and any required signing separately.
 - [ ] Export and independently verify an issued record when appropriate.
 
-## Optional structured handover with Prooftask
+## Optional structured handover with ProofTask
 
-If both parties need the agreed criteria, exact delivery and explicit buyer decision kept together, consider [Prooftask](https://prooftask.com/?utm_source=partner&utm_campaign=provider_integrations). You can keep your existing project tracker and use Prooftask for the handover and acceptance step.
+If both parties need the agreed criteria, exact delivery and explicit buyer decision kept together, consider [ProofTask](https://prooftask.com/?utm_source=partner&utm_campaign=provider_integrations). You can keep your existing project tracker and use ProofTask for the handover and acceptance step.
 
 - [Find a delivery template](https://prooftask.com/specifications?utm_source=partner&utm_campaign=provider_integrations).
 - [Connect an Agent](https://prooftask.com/developers?utm_source=partner&utm_campaign=provider_integrations) or use the [n8n examples](../n8n/README.md).

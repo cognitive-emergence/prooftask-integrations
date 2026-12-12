@@ -1,5 +1,5 @@
 {
-  "name": "Find delivery acceptance templates with Prooftask",
+  "name": "Find delivery acceptance templates with ProofTask",
   "nodes": [
     {
       "id": "manual",

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { planDelivery, workflowExportFile, assignFiles, freezeRequest, reviewPrepared, signoffResult, decisionNotice, newNotices } from '../scripts/n8n-client-signoff.mjs';
-import { clientSignoffExports, clientSignoffWorkflow } from '../scripts/build-n8n-client-signoff.mjs';
+import { clientSignoffExports, clientSignoffWorkflow, clientSignoffNotifyWorkflow, SETTINGS, BASE_URL_EXPRESSION } from '../scripts/build-n8n-client-signoff.mjs';
 
 // Synthetic project using the five required criterion IDs of the public business-automation template.
 const ids = ['test-cases', 'live-run', 'failure-alerts', 'run-history', 'handover'];
@@ -250,20 +250,21 @@ test('exports are reproducible, inactive, credential-free and built from built-i
     for (const node of flow.nodes) {
       assert.ok(node.type.startsWith('n8n-nodes-base.') && allowed.has(node.type.slice(15)), node.type); assert.equal(node.credentials, undefined); assert.equal(typeof node.webhookId === 'string', ['formTrigger', 'form', 'webhook'].includes(node.type.slice(15)));
       if (node.type.endsWith('.httpRequest')) {
-        assert.ok(String(node.parameters.url).includes('https://prooftask.com/api/agents/v1/'), node.name); assert.equal(node.parameters.genericAuthType, 'httpHeaderAuth');
+        assert.ok(String(node.parameters.url).startsWith('={{ ' + BASE_URL_EXPRESSION + " + '/api/agents/v1/"), node.name); assert.equal(node.parameters.genericAuthType, 'httpHeaderAuth');
         assert.equal(node.retryOnFail, undefined, 'No blind retries: an unclear answer is reconciled by reading back.');
         assert.equal(node.onError, node.name === 'Verify event' ? undefined : 'continueRegularOutput', 'A transport failure becomes an unknown answer for the next mapping; an unverified event stops.');
         assert.equal(node.parameters.options.redirect.redirect.followRedirects, false);
       }
     }
     assert.ok(!/delivery_[a-f0-9]{8}-|job_[a-f0-9]{64}|Bearer [A-Za-z0-9_-]{20,}|\/Users\/|xox[abp]-/.test(text), 'No real IDs, tokens or local paths.');
+    const settings = flow.nodes.find(n => n.name === SETTINGS); assert.equal(settings.parameters.assignments.assignments.find(a => a.name === 'baseUrl').value, 'https://prooftask.com', 'One ProofTask address per workflow.');
     assert.ok(flow.nodes.filter(n => n.type.endsWith('.stickyNote')).length >= 3); assert.ok(flow.nodes.some(n => n.type.endsWith('.stickyNote') && n.parameters.color === 1 && /Setup/.test(n.parameters.content)));
   }
 });
 
 test('the main flow keeps preparation, the one confirmation and submission as separate steps on a single path', () => {
   const flow = clientSignoffWorkflow(), executable = flow.nodes.filter(n => !n.type.endsWith('.stickyNote'));
-  assert.equal(executable.length, 21); assert.equal(executable.length - 3, 18, 'Eighteen nodes without the optional workflow export branch.');
+  assert.equal(executable.length, 22); assert.equal(executable.length - 3, 19, 'Nineteen nodes without the optional workflow export branch.');
   const targets = (from, output = 0) => (flow.connections[from]?.main[output] || []).map(e => e.node);
   assert.deepEqual(targets('Prepare saved job'), ['Review prepared job']); assert.deepEqual(targets('Review prepared job'), ['Confirm sending']); assert.deepEqual(targets('Confirm sending'), ['Confirmed this job?']);
   assert.deepEqual(targets('Confirmed this job?', 0), ['Submit saved job']); assert.deepEqual(targets('Confirmed this job?', 1), ['Result']);
@@ -287,4 +288,47 @@ test('queue examples map the first sample row to the five required business-auto
     assert.deepEqual(materials.map(m => m.criterionId), ids);
     for (const m of materials) { assert.equal(m.files.length, 1); assert.equal(m.files[0].reference, m.references[0]); assert.match(m.files[0].sha256, /^[a-f0-9]{64}$/); assert.match(m.references[0], /^https:\/\/example\.com\//); }
   }
+});
+
+test('project links accept the absolute humanUrl the API returns, but only on the configured ProofTask address', () => {
+  const absolute = path => 'https://prooftask.com' + path;
+  const waiting = plan({}, view('SUBMITTED', { view: { humanUrl: absolute('/provider?delivery=' + projectId), nextAction: { responsibleParty: 'BUYER', humanUrl: absolute('/deliveries?task=' + projectId) } } }));
+  assert.equal(waiting.outcome.url, 'https://prooftask.com/deliveries?task=' + projectId, 'Absolute humanUrl is kept, not replaced by the home page.');
+  const p = plan({}, view('LOCKED', { view: { humanUrl: absolute('/provider?delivery=' + projectId) } }));
+  assert.equal(p.projectUrl, 'https://prooftask.com/provider?delivery=' + projectId);
+  const foreign = plan({}, view('LOCKED', { view: { humanUrl: 'https://prooftask.com.attacker.example/provider' } }));
+  assert.equal(foreign.projectUrl, 'https://prooftask.com/', 'A link on another host is never shown.');
+  const notice = decisionNotice(projectId, { statusCode: 200, body: [job({ decisionForSavedSubmission: 'REJECT' }, { state: 'BUYER_REJECTED', reviewId: 'r', humanUrl: absolute('/provider?delivery=' + projectId) }, { nextAction: 'RECORD_REJECTION' })] }, null);
+  assert.equal(notice.url, 'https://prooftask.com/provider?delivery=' + projectId); assert.match(notice.text, new RegExp('Project: https://prooftask.com/provider\\?delivery=' + projectId));
+  const journal = {}, sp = plan(journal, view('LOCKED', { view: { humanUrl: absolute('/provider?delivery=' + projectId) } })), { request } = freezeRequest(sp, answers, firstFiles, journal.projects[projectId]);
+  const reviewed = reviewPrepared(sp, request, prepared(sp, request));
+  const readback = view('SUBMITTED', { project: { submission: { id: 'sub-1', requestId: request.requestId } }, view: { humanUrl: absolute('/provider?delivery=' + projectId), nextAction: { responsibleParty: 'BUYER', humanUrl: absolute('/deliveries?task=' + projectId) } } });
+  assert.equal(signoffResult(sp, reviewed, reviewed.confirmPhrase, { statusCode: 200, body: {} }, readback).url, 'https://prooftask.com/deliveries?task=' + projectId);
+});
+
+test('one base-URL setting moves requests and links to another ProofTask address', () => {
+  const sandbox = 'https://sandbox.prooftask.example';
+  const p = planDelivery(form, view('LOCKED', { view: { humanUrl: sandbox + '/provider?delivery=' + projectId } }), {}, randomUUID, sandbox + '/');
+  assert.equal(p.origin, sandbox); assert.equal(p.projectUrl, sandbox + '/provider?delivery=' + projectId);
+  const relative = decisionNotice(projectId, { statusCode: 200, body: [job({ decisionForSavedSubmission: 'REJECT' }, { state: 'BUYER_REJECTED', reviewId: 'r' }, { nextAction: 'RECORD_REJECTION' })] }, null, sandbox);
+  assert.equal(relative.url, sandbox + '/provider?delivery=' + projectId);
+  assert.match(decisionNotice(projectId, {}, null, sandbox).text, /https:\/\/sandbox\.prooftask\.example\/agents/);
+  assert.equal(planDelivery(form, view(), {}, randomUUID, 'javascript:alert(1)').origin, 'https://prooftask.com', 'An invalid address falls back to the default.');
+  for (const build of Object.values(clientSignoffExports)) {
+    const flow = build();
+    for (const node of flow.nodes.filter(n => n.type.endsWith('.httpRequest'))) assert.ok(!node.parameters.url.includes('https://prooftask.com'), node.name + ' must read the address from ' + SETTINGS);
+    // Plan delivery and the notices read the setting; later steps take the address from the plan.
+    const code = flow.nodes.filter(n => ['Plan delivery', 'Decision notice', 'Status notice'].includes(n.name));
+    assert.ok(code.length >= 1);
+    for (const node of code) assert.ok(node.parameters.jsCode.includes("$('" + SETTINGS + "').first().json.baseUrl"), node.name + ' passes the configured address');
+  }
+});
+
+test('the event notifier takes the subscription ID from the event header, so nothing needs pasting', () => {
+  const flow = clientSignoffNotifyWorkflow();
+  const bytes = flow.nodes.find(n => n.name === 'Exact signed bytes').parameters.jsCode;
+  assert.match(bytes, /headers\['prooftask-subscription-id'\]/); assert.match(bytes, /\^wh_\[a-f0-9-\]\{36\}\$/);
+  const subscription = flow.nodes.find(n => n.name === SETTINGS).parameters.assignments.assignments.find(a => a.name === 'subscriptionId');
+  assert.equal(subscription.value, "={{ $json.sentSubscriptionId || 'REPLACE_SUBSCRIPTION_ID' }}");
+  assert.deepEqual(flow.connections['Exact signed bytes'].main[0].map(e => e.node), [SETTINGS]); assert.deepEqual(flow.connections[SETTINGS].main[0].map(e => e.node), ['Verify event']);
 });

@@ -4,8 +4,8 @@
 
 There are two different starting points:
 
-- **Hand over an n8n project to a client:** use the [handover checklist](https://prooftask.com/guides/n8n-handover-checklist) to agree scope, test cases, original materials and operating responsibilities. The agreement uses the existing Prooftask business-automation specification.
-- **Use n8n to manage Prooftask deliveries:** connect the preparation workflow, a deliberate submission step and a separate result sync as described below. Your deliverable need not itself be an n8n workflow.
+- **Hand over an n8n project to a client:** use the [handover checklist](https://prooftask.com/guides/n8n-handover-checklist) to agree scope, test cases, original materials and operating responsibilities. The agreement uses the existing ProofTask business-automation specification.
+- **Use n8n to manage ProofTask deliveries:** connect the preparation workflow, a deliberate submission step and a separate result sync as described below. Your deliverable need not itself be an n8n workflow.
 
 ## 1. Agree and connect
 
@@ -17,19 +17,19 @@ Choose the Google Sheets queue and authorized internal Slack review channel. Use
 
 Import the [annotated preparation JSON](../channels/n8n-prepare-client-delivery.json). The historical #21159 library link is currently unavailable. Follow the complete [configuration and recovery guide](DELIVERY_QUEUE.md).
 
-This preparation export handles preparation only: read selected rows, check current criteria and material metadata, persist and read back `request_id` and `request_json`, save the Prooftask job, write `job_id` and notify Slack. `PREPARED` is an internal handoff label. It is not submission or buyer acceptance.
+This preparation export handles preparation only: read selected rows, check current criteria and material metadata, persist and read back `request_id` and `request_json`, save the ProofTask job, write `job_id` and notify Slack. `PREPARED` is an internal handoff label. It is not submission or buyer acceptance.
 
 The internal reviewer checks the frozen `request_json` and actual original files in the queue before approving submission. The Slack project link opens the authorized project; a prepared job has not yet attached a submitted material set to that project. Inspect the saved job through `GET /api/agents/v1/jobs/{jobId}` as needed. Do not assume the project page already displays unsubmitted materials.
 
 ## 3. Submit the same saved job
 
-Import [send-job.json](send-job.json). Configure its Header Auth with the same grant. In **Input**, use the exact `job_id` from the reviewed queue row and set `confirmed: true` only after that review and approval. Run deliberately. This calls the existing `POST /api/agents/v1/jobs/{jobId}/submit` operation; the Prooftask API applies the current permissions and version checks.
+Import [send-job.json](send-job.json). Configure its Header Auth with the same grant. In **Input**, use the exact `job_id` from the reviewed queue row and set `confirmed: true` only after that review and approval. Run deliberately. This calls the existing `POST /api/agents/v1/jobs/{jobId}/submit` operation; the ProofTask API applies the current permissions and version checks.
 
 On an uncertain result, preserve the same job ID and read its status before retrying. Repeating the same submission does not create a new delivery. A changed agreement, paused authorization or stale version requires an authorized person to reconcile the project; do not clear IDs or bypass the error.
 
 ## 4. Buyer review and correction
 
-The authorized buyer opens the submitted project and reviews the exact materials against the agreement. Acceptance, requests for changes or evidence, and rejection remain explicit decisions in Prooftask. Apply required human confirmation/signing rules there.
+The authorized buyer opens the submitted project and reviews the exact materials against the agreement. Acceptance, requests for changes or evidence, and rejection remain explicit decisions in ProofTask. Apply required human confirmation/signing rules there.
 
 For a deliberate correction, follow the current review request and create a new queue row with a new `task_id`. Retain the earlier row, request and job IDs. Material changes must not overwrite a frozen request. Do not treat an older job's acceptance or a project-level status as acceptance of the new job.
 
@@ -45,8 +45,8 @@ The preparation workflow skips already-notified rows. It is not a continuing acc
    review_job_id,review_state,review_decision,review_accepted,review_next_action,review_observed_at,review_url,review_note
    ```
 
-2. In **Configuration**, set the same `spreadsheetId` and numeric `sheetId`. Select the same Google Sheets credential on both Sheet nodes. This credential needs write access to the listed status columns.
-3. On **Read current saved job**, select the Header Auth credential for the original Agent grant that owns these jobs. This companion only makes Prooftask GET requests; no additional decision permission is needed.
+2. In **Configuration**, set the same `spreadsheetId` and numeric `sheetId`. Keep `baseUrl` at `https://prooftask.com` unless ProofTask gave you another address. Select the same Google Sheets credential on both Sheet nodes. This credential needs write access to the listed status columns.
+3. On **Read current saved job**, select the Header Auth credential for the original Agent grant that owns these jobs. This companion only makes ProofTask GET requests; no additional decision permission is needed.
 4. Run manually after submission and again after a buyer action. It updates existing unique `task_id` rows, never appends another task, and leaves `request_id`, `request_json`, `job_id`, materials, preparation and reminder fields unchanged. It has no automatic schedule or public webhook.
 5. Read `review_next_action` and follow `review_url`. `review_observed_at` is a status observation time, not a signed decision/issuance time. A later correction, concern or withdrawal can change the observation; run the sync again before relying on it.
 
@@ -75,4 +75,4 @@ These are acceptance steps for your own authorized test project, queue and revie
 | Revocation and changed state | Revoke or pause the appropriate test grant, or raise a supported concern after acceptance. Rerun sync: revoked reads become UNKNOWN; changed business state must not remain falsely accepted. Restore access only through the supported owner flow. |
 | Receiver, if used | Verify actual destination persistence, duplicate-event suppression, delayed-event fresh readback and missed-event reconciliation. A generated mapping alone is insufficient evidence. |
 
-The repository's mapping/export tests and isolated Prooftask HTTP tests are technical evidence. They do not establish your Google/Slack OAuth setup, vendor engine execution, production HTTPS receiver, customer acceptance, independent record verification or payment. Record those observations separately before relying on the integration.
+The repository's mapping/export tests and isolated ProofTask HTTP tests are technical evidence. They do not establish your Google/Slack OAuth setup, vendor engine execution, production HTTPS receiver, customer acceptance, independent record verification or payment. Record those observations separately before relying on the integration.

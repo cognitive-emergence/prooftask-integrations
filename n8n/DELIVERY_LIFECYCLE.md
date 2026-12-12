@@ -14,7 +14,7 @@ For a ready-to-run personal simulation environment, see [Local n8n lab](LOCAL_LA
 
 ## Connect Google Sheets and Slack first
 
-Reuse existing authorized credentials where available. Otherwise, choose the setup matching your n8n hosting below and review the requested permissions before authorizing. Store secrets only in n8n Credentials, never in the Sheet, workflow export or chat. The separate project-scoped Prooftask Header Auth setup remains in **Configure once**.
+Reuse existing authorized credentials where available. Otherwise, choose the setup matching your n8n hosting below and review the requested permissions before authorizing. Store secrets only in n8n Credentials, never in the Sheet, workflow export or chat. The separate project-scoped ProofTask Header Auth setup remains in **Configure once**.
 
 **Google Sheets:** Follow [n8n’s Google credential guide](https://docs.n8n.io/integrations/builtin/credentials/google/oauth-single-service/).
 
@@ -32,8 +32,8 @@ Before enabling the workflow, complete the production acceptance checks below wi
 ## Configure once
 
 1. Import [delivery-lifecycle-example.csv](delivery-lifecycle-example.csv) into Google Sheets. It includes preparation and review columns. All sample IDs and file references are fictional; sample rows start with `ready_for_review=NO`.
-2. Use an existing, mutually agreed Prooftask project. Connect its supplier Agent with project-scoped `SUBMIT_MATERIALS`; retain the original grant for saved-job reads. In n8n, select the same Header Auth credential on the five delivery HTTP nodes. If you enable signed record export, also select it on **Read signed result file**. Store the token only in Credentials.
-3. Select the same Google Sheets OAuth credential on every Sheet node. Set `spreadsheetId`, numeric `sheetId` and the authorized internal `slackChannelId` in **Configuration**. Select the internal bot credential on the Slack node (`chat:write`, bot added to the channel).
+2. Use an existing, mutually agreed ProofTask project. Connect its supplier Agent with project-scoped `SUBMIT_MATERIALS`; retain the original grant for saved-job reads. In n8n, select the same Header Auth credential on the five delivery HTTP nodes. If you enable signed record export, also select it on **Read signed result file**. Store the token only in Credentials.
+3. Select the same Google Sheets OAuth credential on every Sheet node. Set `spreadsheetId`, numeric `sheetId` and the authorized internal `slackChannelId` in **Configuration**. Keep `baseUrl` at `https://prooftask.com` unless ProofTask gave you another address; every request and link uses it. Select the internal bot credential on the Slack node (`chat:write`, bot added to the channel).
 4. Replace the sample materials with actual references, criterion mappings and file metadata. Existing [material preparation and failure recovery](DELIVERY_QUEUE.md) applies. Run `node agent/fingerprint-file.mjs /path/to/original https://your-original-reference` to compute metadata from the actual original file rather than inventing a digest. The helper only reads your local file; it does not upload it.
 5. Use at most 200 queue rows and operate only one execution per queue at a time. Automatic triggers and concurrent runs are not configured.
 
@@ -45,7 +45,7 @@ Before enabling the workflow, complete the production acceptance checks below wi
 | Review | Read the saved `request_json` and original files. | Reviewer identifies exactly which task, request and job they approve. Slack is a reminder, not an approval control. |
 | Submit | Set `operation: 'submit'`, `reviewedTaskId`, `reviewedRequestId`, `reviewedJobId` and `submitConfirmed: true` after that review; execute. | The workflow re-reads the queue, requires unique task identity and matching saved IDs, submits that job and runs a fresh queue sync. |
 | Reset | Set `submitConfirmed: false` after the deliberate submission run. | A later accidental submit-mode run fails its explicit approval check. |
-| Buyer review | The authorized buyer opens the project in Prooftask and records their decision there. | The buyer's actual decision applies to the exact submitted version. |
+| Buyer review | The authorized buyer opens the project in ProofTask and records their decision there. | The buyer's actual decision applies to the exact submitted version. |
 | Sync | Set `operation: 'sync'` and execute after buyer action. | The original rows receive `review_*` fields. Notified rows are included. No new submission occurs. |
 | Correct | Follow the buyer's requested changes, add a new `task_id` row and repeat preparation and review. | The earlier row and saved identity remain intact. An old acceptance is not inherited by the new delivery. |
 
@@ -105,9 +105,9 @@ node scripts/check.mjs
 
 The [full native inventory record](../evidence/n8n-full-native-readiness-inventory-20261104.json) includes the observed `N8N_CLI --version` result before workflow execution, the new three-row case and every prior engine scenario. That full run passed with 164 mocked provider requests, six saved jobs and six confirmed reminders overall; the readiness case remains separately scoped to two jobs/two reminders. Its runner hash differs from the preserved earlier targeted record.
 
-The earlier workflow revision passed import and execution in n8n 2.39.8 against an isolated actual Prooftask API while retaining the native Google Sheets and Slack nodes. Their API calls used fake credentials and local contract simulations. The [native-node evidence](../evidence/n8n-native-provider-engine-20261102.json) records 130 provider requests and the exact export digest. Browser execution and repeat-run results are in the [local lab evidence](../evidence/n8n-local-lab-20261102.json). Real OAuth, workspace permissions and vendor delivery remain unverified; complete the [production acceptance scenarios](DELIVERY_LOOP.md#production-acceptance) before operational use. The owner authorized simulated validation for this review revision. No live customer decision, signature or payment was performed.
+The earlier workflow revision passed import and execution in n8n 2.39.8 against an isolated actual ProofTask API while retaining the native Google Sheets and Slack nodes. Their API calls used fake credentials and local contract simulations. The [native-node evidence](../evidence/n8n-native-provider-engine-20261102.json) records 130 provider requests and the exact export digest. Browser execution and repeat-run results are in the [local lab evidence](../evidence/n8n-local-lab-20261102.json). Real OAuth, workspace permissions and vendor delivery remain unverified; complete the [production acceptance scenarios](DELIVERY_LOOP.md#production-acceptance) before operational use. The owner authorized simulated validation for this review revision. No live customer decision, signature or payment was performed.
 
-To run the combined canvas in an isolated real n8n engine (n8n 2.39.8), provide a local Prooftask source checkout and the installed CLI. Before importing credentials/workflows or executing a scenario, the runner invokes that exact `N8N_CLI --version`, requires the reported version to equal the pinned `2.39.8`, and records the observation in new evidence:
+To run the combined canvas in an isolated real n8n engine (n8n 2.39.8), provide a local ProofTask source checkout and the installed CLI. Before importing credentials/workflows or executing a scenario, the runner invokes that exact `N8N_CLI --version`, requires the reported version to equal the pinned `2.39.8`, and records the observation in new evidence:
 
 ```sh
 N8N_PROVIDER_TRANSPORT=native PROOFTASK_SOURCE_ROOT=/path/to/prooftask N8N_CLI=/path/to/n8n/bin/n8n node scripts/test-n8n-delivery-lifecycle-engine.mjs
@@ -115,4 +115,4 @@ N8N_PROVIDER_TRANSPORT=native PROOFTASK_SOURCE_ROOT=/path/to/prooftask N8N_CLI=/
 
 To check the downloaded file with SDK 0.1.4 as part of the full run, install `@prooftask/sdk@0.1.4` in a test directory and set `N8N_EXPORT_SDK` to the absolute path of its `dist/index.js`. The runner sends the finished binary to a local test receiver and checks it against the fixture issuer key.
 
-That harness reads the exported JSON, replaces Google Sheets/Slack transport only in a disposable copy, imports it into an isolated n8n database and checks preparation, feedback, retries, approval blocking, saved-job submission/replay, automatic pending-status writeback, correction with a new saved delivery, exact acceptance and revoked readback against the actual isolated Prooftask API. It reports the original export digest. It cannot establish real Google/Slack OAuth or destination writes.
+That harness reads the exported JSON, replaces Google Sheets/Slack transport only in a disposable copy, imports it into an isolated n8n database and checks preparation, feedback, retries, approval blocking, saved-job submission/replay, automatic pending-status writeback, correction with a new saved delivery, exact acceptance and revoked readback against the actual isolated ProofTask API. It reports the original export digest. It cannot establish real Google/Slack OAuth or destination writes.

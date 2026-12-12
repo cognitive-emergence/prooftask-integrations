@@ -10,7 +10,9 @@ This is the starting point for a consultant or freelancer who hands over a few d
 | [client-signoff-status.json](client-signoff-status.json) | Checks every 15 minutes and messages you when a client decided | Pick this one or the next |
 | [client-signoff-notify.json](client-signoff-notify.json) | Messages you the moment a client decides, through a signed webhook | Needs a public HTTPS n8n URL |
 
-All three are inactive exports with no credentials and no real IDs. They use built-in n8n nodes only. The form workflow has 21 nodes, 18 if you remove the optional workflow export; the scheduled check has 8 and the webhook receiver 10.
+All three are inactive exports with no credentials and no real IDs. They use built-in n8n nodes only. The form workflow has 22 nodes, 19 if you remove the optional workflow export; the scheduled check has 9 and the webhook receiver 10.
+
+Each workflow has one **ProofTask settings** node. Its `baseUrl` is the ProofTask address every request and link uses. Keep `https://prooftask.com` unless ProofTask gave you another address, for example a sandbox; change it there and nowhere else.
 
 ## What you need
 
@@ -62,7 +64,7 @@ Sending is not acceptance. A successful run, a notification or a passed deadline
 
 Choose one way to be told. Both read the saved delivery fresh, tie the decision to the exact delivery you sent, and include the client's comments and the project link.
 
-**Scheduled check (works everywhere).** Import [client-signoff-status.json](client-signoff-status.json), select the Header Auth credential on its three HTTP Request nodes, select your Slack credential and channel on **Tell me in Slack** (or activate **Tell me by email** and set an SMTP credential, From and To), then publish. It reads every project your token covers, so there is nothing else to configure. You get one message per decision. If ProofTask cannot be read, for example because the token expired, you get one message saying the status is UNKNOWN. It never reports acceptance from a failed read, and it never submits, accepts or pays.
+**Scheduled check (works everywhere).** Import [client-signoff-status.json](client-signoff-status.json), select the Header Auth credential on its three HTTP Request nodes, select your Slack credential and channel on **Tell me in Slack** (or activate **Tell me by email** and set an SMTP credential, From and To), then publish. It reads the saved jobs of every project your token covers, so there is nothing else to configure. It only sees deliveries sent as saved jobs (by this form, the team queue or the jobs API); a delivery sent with the standalone prepare and submit adapters (`/developers/n8n/prepare.json`, `submit.json`) creates no saved job, so the check never reports its decision. The webhook receiver below reads saved jobs too; for those projects, read the decision with the `status.json` adapter instead. You get one message per decision. If ProofTask cannot be read, for example because the token expired, you get one message saying the status is UNKNOWN. It never reports acceptance from a failed read, and it never submits, accepts or pays.
 
 **Webhook (immediate).** Import [client-signoff-notify.json](client-signoff-notify.json), select the same credentials and publish. Your n8n needs a public HTTPS address on port 443. Create a subscription for your project with the workflow's Production URL:
 
@@ -72,7 +74,7 @@ curl -X POST https://prooftask.com/api/agents/v1/webhooks \
   -d '{"requestId":"<a new UUID v4>","target":"https://<your-n8n>/webhook/prooftask-client-decision","projectIds":["<project ID>"],"eventTypes":["changes.requested","acceptance.decided","record.changed"],"expiresAt":"<UTC time within 30 days>","confirmed":true}'
 ```
 
-Paste the returned subscription ID (`wh_…`) into the **Subscription** node. The workflow sends the exact received bytes and signature to ProofTask for verification before it reads anything, so a forged or altered call is refused. Subscriptions list exact projects and expire within 30 days; see the [project event guide](https://prooftask.com/developers/project-events.md) for renewal. If that is more upkeep than you want, use the scheduled check.
+There is no ID to paste: ProofTask sends the subscription ID with each event in the `prooftask-subscription-id` header, and the **ProofTask settings** node uses it. Only if a proxy in front of your n8n removes that header, replace `REPLACE_SUBSCRIPTION_ID` there with the returned `wh_…` ID. The workflow sends the exact received bytes and signature to ProofTask for verification before it reads anything, so a forged or altered call is refused. Subscriptions list exact projects and expire within 30 days; see the [project event guide](https://prooftask.com/developers/project-events.md) for renewal. If that is more upkeep than you want, use the scheduled check.
 
 ## Send a correction
 

@@ -8,7 +8,7 @@ The local MCP adapter supports an optional Bitcoin time proof in version 0.1.4.
 
 Configure `command: "npx"` and `args: ["-y", "prooftask-mcp@0.1.4"]` in your existing `mcpServers` entry. Preserve other servers. Restart or reconnect the client, then ask:
 
-> Use Prooftask getAgentCapabilities and summarize the supported connection and workflow options. Do not create or modify anything.
+> Use ProofTask getAgentCapabilities and summarize the supported connection and workflow options. Do not create or modify anything.
 
 Expected: the tool returns JSON with HTTP 200. A listed tool alone is not a successful server call. If `npx` is unavailable in the GUI client's PATH, use the absolute Node path and the checked-out adapter path as shown in the MCP README.
 
@@ -30,7 +30,7 @@ Or call `GET https://prooftask.com/api/public/specifications?q=automation` with 
 node agent/first-call.mjs
 ```
 
-This runs the local adapter, initializes MCP, lists tools, calls public capabilities, checks that a private identity read without credentials is blocked, and searches public templates. It deliberately does not inherit Prooftask credentials or write opt-in variables. It prints a compact dated result, without response bodies or tokens. Standard proxy and CA settings are preserved.
+This runs the local adapter, initializes MCP, lists tools, calls public capabilities, checks that a private identity read without credentials is blocked, and searches public templates. It deliberately does not inherit ProofTask credentials or write opt-in variables. It prints a compact dated result, without response bodies or tokens. Standard proxy and CA settings are preserved.
 
 To check an already installed npm adapter, provide its absolute path:
 
