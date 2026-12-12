@@ -11,6 +11,7 @@ import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createProviderFixture } from './n8n-lab/provider-fixture.mjs';
+import { pointUrlAt } from './n8n-base-url.mjs';
 const nativeProviders = process.env.N8N_PROVIDER_TRANSPORT === 'native';
 const selectedCase=process.env.N8N_ENGINE_CASE??'full';
 if(!['full','readiness-three-row'].includes(selectedCase))throw new Error('N8N_ENGINE_CASE must be full or readiness-three-row.');
@@ -113,7 +114,7 @@ for (const node of flow.nodes) {
     node.type = 'n8n-nodes-base.httpRequest'; node.typeVersion = 4.2;
     node.parameters = { method: 'POST', url: fixtureOrigin + '/notify', sendBody: true, specifyBody: 'json', jsonBody: '={{ JSON.stringify({text:$json.text}) }}', options: {} };
   } else if (node.type.endsWith('httpRequest')) {
-    node.parameters.url = node.parameters.url.replace('https://prooftask.com', origin);
+    node.parameters.url = pointUrlAt(node.parameters.url, origin, 'Configuration');
     delete node.parameters.authentication; delete node.parameters.genericAuthType;
     node.parameters.sendHeaders = true;
     node.parameters.headerParameters = { parameters: [{ name: 'Authorization', value: 'Bearer ' + grant.token }] };

@@ -11,6 +11,7 @@ import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { deliveryQueueWorkflow } from './build-n8n-delivery-queue.mjs';
 import { jobStatusWorkflow } from './build-n8n-job-status.mjs';
+import { pointUrlAt } from './n8n-base-url.mjs';
 
 const source = process.env.PROOFTASK_SOURCE_ROOT;
 const cli = process.env.N8N_CLI;
@@ -87,7 +88,7 @@ for (const node of flow.nodes) {
     node.type = 'n8n-nodes-base.httpRequest'; node.typeVersion = 4.2;
     node.parameters = { method: 'POST', url: fixtureOrigin + '/notify', sendBody: true, specifyBody: 'json', jsonBody: '={{ JSON.stringify({text:$json.text}) }}', options: {} };
   } else if (node.type.endsWith('httpRequest')) {
-    node.parameters.url = node.parameters.url.replace('https://prooftask.com', origin);
+    node.parameters.url = pointUrlAt(node.parameters.url, origin, 'Configuration');
     delete node.parameters.authentication; delete node.parameters.genericAuthType;
     node.parameters.sendHeaders = true;
     node.parameters.headerParameters = { parameters: [{ name: 'Authorization', value: 'Bearer ' + grant.token }] };
@@ -137,7 +138,7 @@ try {
       node.parameters = { method: read ? 'GET' : 'POST', url: fixtureOrigin + (read ? '/queue' : '/queue/update'), options: {} };
       if (!read) Object.assign(node.parameters, { sendBody: true, specifyBody: 'json', jsonBody: '={{ JSON.stringify({' + fields.map(k => JSON.stringify(k) + ':$json.' + k).join(',') + '}) }}' });
     } else if (node.type.endsWith('httpRequest')) {
-      node.parameters.url = node.parameters.url.replace('https://prooftask.com', origin);
+      node.parameters.url = pointUrlAt(node.parameters.url, origin, 'Configuration');
       delete node.parameters.authentication; delete node.parameters.genericAuthType;
       node.parameters.sendHeaders = true; node.parameters.headerParameters = { parameters: [{ name: 'Authorization', value: 'Bearer ' + grant.token }] };
     }
@@ -150,7 +151,7 @@ try {
   const send = JSON.parse(readFileSync(new URL('../n8n/send-job.json', import.meta.url), 'utf8')); send.id = 'synthetic-saved-job-submit';
   send.nodes.find(n => n.name === 'Input').parameters.jsCode = 'return [{json:' + JSON.stringify({ id: savedJob, confirmed: true }) + '}];';
   for (const node of send.nodes.filter(n => n.type.endsWith('httpRequest'))) {
-    node.parameters.url = node.parameters.url.replace('https://prooftask.com', origin);
+    node.parameters.url = pointUrlAt(node.parameters.url, origin, 'Configuration');
     delete node.parameters.authentication; delete node.parameters.genericAuthType;
     node.parameters.sendHeaders = true; node.parameters.headerParameters = { parameters: [{ name: 'Authorization', value: 'Bearer ' + grant.token }] };
   }

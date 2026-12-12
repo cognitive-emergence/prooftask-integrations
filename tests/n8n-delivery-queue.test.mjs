@@ -79,7 +79,7 @@ test('export is reproducible, inactive and scoped; source snapshots remain intac
     assert.equal(n.credentials, undefined);
     if (n.type.endsWith('.code')) assert.doesNotThrow(() => new Function('$input', '$', n.parameters.jsCode));
     if (n.type.endsWith('httpRequest')) {
-      assert.ok(n.parameters.url.includes('https://prooftask.com/api/agents/v1/'));
+      assert.ok(n.parameters.url.startsWith("={{ String($('Configuration').first().json.baseUrl || '').trim().replace(/\\/+$/, '') + '/api/agents/v1/"), 'Requests use the one baseUrl in Configuration.');
       assert.equal(n.parameters.options.redirect.redirect.followRedirects, false);
       assert.doesNotMatch(n.parameters.url, /\/submit|acceptance|payments/);
     }

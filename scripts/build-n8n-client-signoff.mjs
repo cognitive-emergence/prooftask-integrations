@@ -1,9 +1,15 @@
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { baseUrlExpression } from './n8n-base-url.mjs';
 import { planDelivery, workflowExportFile, assignFiles, freezeRequest, reviewPrepared, signoffResult, decisionNotice, newNotices } from './n8n-client-signoff.mjs';
 
-const API = 'https://prooftask.com/api/agents/v1';
+// One setting per workflow holds the ProofTask address (C-F3). Every HTTP Request node and every link is built from it.
+export const SETTINGS = 'ProofTask settings';
+export const BASE_URL_EXPRESSION = baseUrlExpression(SETTINGS);
+const API = "' + " + BASE_URL_EXPRESSION + " + '/api/agents/v1";
+const BASE_URL_NOTE = 'The ProofTask address used by every request and link in this workflow. Keep https://prooftask.com unless ProofTask gave you another address, for example a sandbox.';
+const baseUrlAssignment = { id: 'base-url', name: 'baseUrl', value: 'https://prooftask.com', type: 'string' };
 const GUIDE = 'https://github.com/cognitive-emergence/prooftask-integrations/blob/main/n8n/CLIENT_SIGNOFF.md';
 const settings = { executionOrder: 'v1', saveDataSuccessExecution: 'none', saveDataErrorExecution: 'none', saveManualExecutions: false };
 const HEADER_AUTH_NOTE = 'Select your Header Auth credential: Name = Authorization, Value = Bearer <your project-scoped ProofTask token>.';
@@ -20,7 +26,7 @@ function canvas(prefix) {
   const note = (name, position, width, height, content, color = 7) => add(name, 'stickyNote', 1, position, { content, width, height, color });
   // Read-only and write calls share strict transport options. Responses are never treated as errors by the node:
   // every status reaches a mapping that decides what it means, so an uncertain answer is reconciled instead of retried.
-  const http = (method, url, body) => ({ method, url, authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth',
+  const http = (method, url, body) => ({ method, url: url.replace("={{ '' + ", '={{ '), authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth',
     ...(body ? { sendBody: true, contentType: 'json', specifyBody: 'json', jsonBody: body } : {}),
     options: { timeout: 20000, allowUnauthorizedCerts: false, redirect: { redirect: { followRedirects: false, maxRedirects: 0 } }, response: { response: { fullResponse: true, neverError: true, responseFormat: 'json' } } } });
   const equals = (id, left, right) => ({ conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'strict', version: 2 },
@@ -42,9 +48,10 @@ export function clientSignoffWorkflow() {
       { fieldLabel: 'n8n workflow to export and attach (optional: workflow ID or link)', fieldName: 'workflowExport', placeholder: 'Leave empty to attach files only' } ] },
     options: { path: 'prooftask-client-signoff', buttonLabel: 'Continue', appendAttribution: false } },
   { notes: 'Use the Production URL of this form after you publish the workflow. Change the form path to a private value or turn on Basic Auth, so only you can open it.', notesInFlow: true });
+  add(SETTINGS, 'set', 3.4, [110, 500], { assignments: { assignments: [baseUrlAssignment] }, includeOtherFields: true, options: {} }, { notes: BASE_URL_NOTE, notesInFlow: true });
   add('Read project', 'httpRequest', 4.2, [220, 300], http('GET', "={{ '" + API + "/projects/' + encodeURIComponent((String($json.project || '').match(/delivery_[a-f0-9-]{36}/) || ['none'])[0]) }}"),
     { notes: HEADER_AUTH_NOTE + ' This call only reads the project and its agreed criteria.', notesInFlow: true });
-  add('Plan delivery', 'code', 2, [440, 300], { jsCode: 'const plan=' + planDelivery.toString() + ';\nconst makeId=' + uuidV4 + ";\nconst form=$('Send a delivery for sign-off').first().json;\nreturn [{json:plan(form,$input.first().json,$getWorkflowStaticData('global'),makeId)}];" },
+  add('Plan delivery', 'code', 2, [440, 300], { jsCode: 'const plan=' + planDelivery.toString() + ';\nconst makeId=' + uuidV4 + ";\nconst form=$('Send a delivery for sign-off').first().json;\nreturn [{json:plan(form,$input.first().json,$getWorkflowStaticData('global'),makeId,$('" + SETTINGS + "').first().json.baseUrl)}];" },
     { notes: 'Builds the next page from the agreement\'s real criteria and reserves one request identity for this round. A project that waits for a person or for the client stops here.', notesInFlow: true });
   add('Ready to send?', 'if', 2.2, [660, 300], equals('ready', '={{ $json.ready === true }}', ''));
   add('Export a workflow?', 'if', 2.2, [880, 200], equals('export', "={{ $json.exportWorkflow !== '' }}", ''));
@@ -69,7 +76,7 @@ export function clientSignoffWorkflow() {
     + "const journal=$getWorkflowStaticData('global');const entry=journal.projects&&journal.projects[plan.projectId];\nif(!entry||entry.round!==plan.round)throw new Error('The reserved request identity was not found. Start the form again from its first page.');\n"
     + "const frozen=freeze(plan,$('Add materials').first().json,files,entry);\nreturn [{json:frozen}];" },
     { notes: 'Builds the request once. The same files for the same round always reuse the same request identity.', notesInFlow: true });
-  add('Prepare saved job', 'httpRequest', 4.2, [2860, 200], http('POST', API + '/jobs', '={{ JSON.stringify($json.request) }}'),
+  add('Prepare saved job', 'httpRequest', 4.2, [2860, 200], http('POST', "={{ '" + API + "/jobs' }}", '={{ JSON.stringify($json.request) }}'),
     { notes: HEADER_AUTH_NOTE + ' Saves the job in ProofTask. Nothing is sent to the client here.', notesInFlow: true });
   add('Review prepared job', 'code', 2, [3080, 200], { jsCode: 'const review=' + reviewPrepared.toString() + ";\nconst plan=$('Plan delivery').first().json,out=review(plan,$('Freeze request').first().json.request,$input.first().json);\n"
     + "if(out.retireIdentity){const journal=$getWorkflowStaticData('global');const entry=journal.projects&&journal.projects[plan.projectId];if(entry&&entry.round===plan.round){entry.frozen=null;entry.next=null;}}\nreturn [{json:out}];" });
@@ -85,7 +92,7 @@ export function clientSignoffWorkflow() {
     + "const plan=$('Plan delivery').first().json,sent=ran('Submit saved job');\nconst out=result(plan,ran('Review prepared job'),(ran('Confirm sending')||{}).decision,sent,sent?ran('Read project back'):null);\n"
     + "if(out.retireIdentity){const journal=$getWorkflowStaticData('global');const entry=journal.projects&&journal.projects[plan.projectId];if(entry&&entry.round===plan.round){entry.frozen=null;entry.next=null;}}\nreturn [{json:out}];" });
   add('Show result', 'form', 2.5, [4400, 300], { operation: 'completion', respondWith: 'showText', responseText: '={{ $json.html }}' });
-  edge('Send a delivery for sign-off', 'Read project'); edge('Read project', 'Plan delivery'); edge('Plan delivery', 'Ready to send?');
+  edge('Send a delivery for sign-off', SETTINGS); edge(SETTINGS, 'Read project'); edge('Read project', 'Plan delivery'); edge('Plan delivery', 'Ready to send?');
   edge('Ready to send?', 'Export a workflow?', 0); edge('Ready to send?', 'Result', 1);
   edge('Export a workflow?', 'Get workflow from this n8n', 0); edge('Export a workflow?', 'Add materials', 1);
   edge('Get workflow from this n8n', 'Remove credentials from export'); edge('Remove credentials from export', 'Add materials');
@@ -121,7 +128,7 @@ Nothing here accepts, signs or pays for the client. If a person must act first, 
 }
 
 const noticeCode = (jobs, project, projectId) => 'const notice=' + decisionNotice.toString() + ';\nconst fresh=' + newNotices.toString() + ';\n'
-  + 'const notices=' + jobs + '.map((item,i)=>notice(' + projectId + ',item.json,' + project + '[i]?' + project + '[i].json:null));\n'
+  + 'const notices=' + jobs + '.map((item,i)=>notice(' + projectId + ',item.json,' + project + '[i]?' + project + '[i].json:null,$(\'' + SETTINGS + '\').first().json.baseUrl));\n'
   + "return fresh(notices,$getWorkflowStaticData('global')).map(json=>({json}));";
 
 export function clientSignoffNotifyWorkflow() {
@@ -129,9 +136,11 @@ export function clientSignoffNotifyWorkflow() {
   add('Project event', 'webhook', 2, [0, 300], { httpMethod: 'POST', path: 'prooftask-client-decision', responseMode: 'responseNode', options: { rawBody: true } },
     { notes: 'Use this HTTPS Production URL as the target when you create the ProofTask webhook subscription.', notesInFlow: true });
   add('Exact signed bytes', 'code', 2, [220, 300], { jsCode: "const hook=$input.first();const raw=await this.helpers.getBinaryDataBuffer(0,'data');\nif(raw.length>8192)throw new Error('EVENT_TOO_LARGE');\n"
-    + "return [{json:{rawBody:raw.toString('utf8'),timestamp:hook.json.headers['prooftask-timestamp'],signature:hook.json.headers['prooftask-signature']}}];" });
-  add('Subscription', 'set', 3.4, [440, 300], { assignments: { assignments: [{ id: 'subscription', name: 'subscriptionId', value: 'REPLACE_SUBSCRIPTION_ID', type: 'string' }] }, includeOtherFields: true, options: {} },
-    { notes: 'Paste the subscription ID (wh_…) that ProofTask returned when you created the subscription.', notesInFlow: true });
+    + "const sent=hook.json.headers['prooftask-subscription-id'];\n"
+    + "return [{json:{sentSubscriptionId:typeof sent==='string'&&/^wh_[a-f0-9-]{36}$/.test(sent)?sent:'',rawBody:raw.toString('utf8'),timestamp:hook.json.headers['prooftask-timestamp'],signature:hook.json.headers['prooftask-signature']}}];" });
+  add(SETTINGS, 'set', 3.4, [440, 300], { assignments: { assignments: [baseUrlAssignment,
+    { id: 'subscription', name: 'subscriptionId', value: "={{ $json.sentSubscriptionId || 'REPLACE_SUBSCRIPTION_ID' }}", type: 'string' }] }, includeOtherFields: true, options: {} },
+    { notes: BASE_URL_NOTE + ' The subscription ID arrives with each event; only if a proxy removes the prooftask-subscription-id header, replace REPLACE_SUBSCRIPTION_ID with the wh_… ID.', notesInFlow: true });
   add('Verify event', 'httpRequest', 4.2, [660, 300], { ...http('POST', "={{ '" + API + "/webhooks/' + encodeURIComponent($json.subscriptionId) + '/verify' }}", '={{ JSON.stringify({rawBody:$json.rawBody,timestamp:$json.timestamp,signature:$json.signature}) }}'),
     options: { timeout: 20000, allowUnauthorizedCerts: false, redirect: { redirect: { followRedirects: false, maxRedirects: 0 } }, response: { response: { responseFormat: 'json', neverError: false } } } },
     { notes: HEADER_AUTH_NOTE + ' Use the token that created the subscription. A forged, changed, expired or test event fails here and nothing is notified.', notesInFlow: true });
@@ -145,7 +154,7 @@ export function clientSignoffNotifyWorkflow() {
     { notes: 'One message per decision. A repeated event does not notify twice. A failed read says UNKNOWN, never accepted.', notesInFlow: true });
   add('Tell me in Slack', 'slack', 2.3, [1760, 220], slackMessage, { notes: 'Select a Slack credential and your own channel. The message holds the decision, the client\'s comments and the project link.', notesInFlow: true });
   add('Tell me by email', 'emailSend', 2.1, [1760, 420], emailMessage, { disabled: true, notes: 'Optional. Activate, select an SMTP credential and set From and To.', notesInFlow: true });
-  edge('Project event', 'Exact signed bytes'); edge('Exact signed bytes', 'Subscription'); edge('Subscription', 'Verify event'); edge('Verify event', 'Read saved deliveries'); edge('Read saved deliveries', 'Read client comments');
+  edge('Project event', 'Exact signed bytes'); edge('Exact signed bytes', SETTINGS); edge(SETTINGS, 'Verify event'); edge('Verify event', 'Read saved deliveries'); edge('Read saved deliveries', 'Read client comments');
   edge('Read client comments', 'Acknowledge verified event'); edge('Acknowledge verified event', 'Decision notice'); edge('Decision notice', 'Tell me in Slack'); edge('Decision notice', 'Tell me by email');
   note('Start here', [-660, 40], 600, 640, `## Tell me when the client decides
 
@@ -154,7 +163,7 @@ Companion to **Send client deliveries for sign-off**. When the client accepts, a
 ### Setup
 1. Select the same **Header Auth** credential on the three HTTP Request nodes.
 2. Publish the workflow and copy the webhook's Production URL (public HTTPS).
-3. Create a ProofTask webhook subscription for your project with that URL, then paste its ID into **Subscription**.
+3. Create a ProofTask webhook subscription for your project with that URL. Nothing to paste: each event carries its subscription ID.
 4. Select your Slack credential and channel, or activate the email node.
 
 No public URL? Use the scheduled status check instead. [Full guide](${GUIDE})
@@ -169,7 +178,8 @@ A notification is information for you. It never accepts, submits or pays.`, 1);
 export function clientSignoffStatusWorkflow() {
   const { nodes, connections, add, edge, note, http } = canvas('pt-signoff-status-');
   add('Every 15 minutes', 'scheduleTrigger', 1.2, [0, 300], { rule: { interval: [{ field: 'minutes', minutesInterval: 15 }] } });
-  add('Read my projects', 'httpRequest', 4.2, [220, 300], http('GET', API + '/me'), { notes: HEADER_AUTH_NOTE + ' Lists the projects this token was granted. Read-only.', notesInFlow: true });
+  add(SETTINGS, 'set', 3.4, [110, 500], { assignments: { assignments: [baseUrlAssignment] }, includeOtherFields: true, options: {} }, { notes: BASE_URL_NOTE, notesInFlow: true });
+  add('Read my projects', 'httpRequest', 4.2, [220, 300], http('GET', "={{ '" + API + "/me' }}"), { notes: HEADER_AUTH_NOTE + ' Lists the projects this token was granted. Read-only.', notesInFlow: true });
   add('One item per project', 'code', 2, [440, 300], { jsCode: "const me=$input.first().json;const ids=me.statusCode===200&&Array.isArray(me.body&&me.body.projectIds)?me.body.projectIds.filter(id=>/^delivery_[a-f0-9-]{36}$/.test(id)).slice(0,50):null;\n"
     + "return ids?ids.map(projectId=>({json:{projectId}})):[{json:{projectId:'unreadable'}}];" },
     { notes: 'If the project list cannot be read, one UNKNOWN notice is produced instead of silence.', notesInFlow: true });
@@ -179,7 +189,7 @@ export function clientSignoffStatusWorkflow() {
     { notes: 'Notifies only when a project\'s status changed since the last check. A failed read says UNKNOWN, never accepted.', notesInFlow: true });
   add('Tell me in Slack', 'slack', 2.3, [1320, 220], slackMessage, { notes: 'Select a Slack credential and your own channel.', notesInFlow: true });
   add('Tell me by email', 'emailSend', 2.1, [1320, 420], emailMessage, { disabled: true, notes: 'Optional. Activate, select an SMTP credential and set From and To.', notesInFlow: true });
-  edge('Every 15 minutes', 'Read my projects'); edge('Read my projects', 'One item per project'); edge('One item per project', 'Read saved deliveries'); edge('Read saved deliveries', 'Read client comments');
+  edge('Every 15 minutes', SETTINGS); edge(SETTINGS, 'Read my projects'); edge('Read my projects', 'One item per project'); edge('One item per project', 'Read saved deliveries'); edge('Read saved deliveries', 'Read client comments');
   edge('Read client comments', 'Status notice'); edge('Status notice', 'Tell me in Slack'); edge('Status notice', 'Tell me by email');
   note('Start here', [-660, 40], 600, 640, `## Check client decisions on a schedule
 

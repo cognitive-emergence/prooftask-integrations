@@ -44,7 +44,7 @@ test('exported mapping node enforces the same exact-task checks; workflow only r
   const flow = jobStatusWorkflow();
   assert.deepEqual(JSON.parse(readFileSync(new URL('../n8n/sync-job-status.json', import.meta.url))), flow);
   const code = flow.nodes.find(n => n.name === 'Map exact saved status').parameters.jsCode;
-  const input = { first: () => ({ json: response() }) }, lookup = () => ({ item: { json: row } });
+  const input = { first: () => ({ json: response() }) }, lookup = name => name === 'Configuration' ? { first: () => ({ json: { baseUrl: 'https://prooftask.com' } }) } : { item: { json: row } };
   const result = new Function('$input', '$', code)(input, lookup);
   assert.equal(result[0].json.review_accepted, 'YES');
   for (const node of flow.nodes) {
@@ -58,4 +58,14 @@ test('exported mapping node enforces the same exact-task checks; workflow only r
   }
   assert.equal(flow.active, false); assert.deepEqual(flow.pinData, {});
   assert.equal(flow.connections['Update original queue status'].main[0][0].node, 'One saved job at a time');
+});
+
+test('status links follow the configured ProofTask address and accept absolute humanUrl on it only', () => {
+  const sandbox = 'https://sandbox.prooftask.example';
+  const absolute = response(); absolute.body.current.humanUrl = sandbox + '/provider?delivery=' + row.project_id;
+  assert.equal(savedJobStatus(row, absolute, sandbox).review_url, sandbox + '/provider?delivery=' + row.project_id);
+  assert.equal(savedJobStatus(row, response(), sandbox + '/').review_url, sandbox + '/provider?delivery=' + row.project_id);
+  assert.equal(savedJobStatus(row, absolute).review_url, '', 'Default address: another host is not linked.');
+  const config = jobStatusWorkflow().nodes.find(n => n.name === 'Configuration').parameters.jsCode;
+  assert.match(config, /baseUrl:'https:\/\/prooftask\.com'/);
 });

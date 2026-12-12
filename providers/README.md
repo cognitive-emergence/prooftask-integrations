@@ -4,7 +4,7 @@ For automation consultants, CRM implementers and AI customer-support delivery te
 
 ## Material you can reuse
 
-Use the [client delivery checklist](DELIVERY_CHECKLIST.md) in your project documentation. Review [when Prooftask fits](WHEN_TO_USE.md) before choosing it. For an approved real public case, use the [case-study outline](CASE_STUDY_TEMPLATE.md).
+Use the [client delivery checklist](DELIVERY_CHECKLIST.md) in your project documentation. Review [when ProofTask fits](WHEN_TO_USE.md) before choosing it. For an approved real public case, use the [case-study outline](CASE_STUDY_TEMPLATE.md).
 
 ## First delivery
 

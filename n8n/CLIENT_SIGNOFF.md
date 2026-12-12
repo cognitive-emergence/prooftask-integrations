@@ -10,7 +10,9 @@ This is the starting point for a consultant or freelancer who hands over a few d
 | [client-signoff-status.json](client-signoff-status.json) | Checks every 15 minutes and messages you when a client decided | Pick this one or the next |
 | [client-signoff-notify.json](client-signoff-notify.json) | Messages you the moment a client decides, through a signed webhook | Needs a public HTTPS n8n URL |
 
-All three are inactive exports with no credentials and no real IDs. They use built-in n8n nodes only. The form workflow has 21 nodes, 18 if you remove the optional workflow export; the scheduled check has 8 and the webhook receiver 10.
+All three are inactive exports with no credentials and no real IDs. They use built-in n8n nodes only. The form workflow has 22 nodes, 19 if you remove the optional workflow export; the scheduled check has 9 and the webhook receiver 10.
+
+Each workflow has one **ProofTask settings** node. Its `baseUrl` is the ProofTask address every request and link uses. Keep `https://prooftask.com` unless ProofTask gave you another address, for example a sandbox; change it there and nowhere else.
 
 ## What you need
 
@@ -72,7 +74,7 @@ curl -X POST https://prooftask.com/api/agents/v1/webhooks \
   -d '{"requestId":"<a new UUID v4>","target":"https://<your-n8n>/webhook/prooftask-client-decision","projectIds":["<project ID>"],"eventTypes":["changes.requested","acceptance.decided","record.changed"],"expiresAt":"<UTC time within 30 days>","confirmed":true}'
 ```
 
-Paste the returned subscription ID (`wh_…`) into the **Subscription** node. The workflow sends the exact received bytes and signature to ProofTask for verification before it reads anything, so a forged or altered call is refused. Subscriptions list exact projects and expire within 30 days; see the [project event guide](https://prooftask.com/developers/project-events.md) for renewal. If that is more upkeep than you want, use the scheduled check.
+There is no ID to paste: ProofTask sends the subscription ID with each event in the `prooftask-subscription-id` header, and the **ProofTask settings** node uses it. Only if a proxy in front of your n8n removes that header, replace `REPLACE_SUBSCRIPTION_ID` there with the returned `wh_…` ID. The workflow sends the exact received bytes and signature to ProofTask for verification before it reads anything, so a forged or altered call is refused. Subscriptions list exact projects and expire within 30 days; see the [project event guide](https://prooftask.com/developers/project-events.md) for renewal. If that is more upkeep than you want, use the scheduled check.
 
 ## Send a correction
 

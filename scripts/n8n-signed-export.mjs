@@ -33,7 +33,7 @@ const { projectId, agreementDigest, headEventHash, reviewId } = job.current;
 return [{ json: { projectId, agreementDigest, headEventHash, reviewId, jobId: job.id, nonce: $input.first().json.nonce }, pairedItem: { item: 0 } }];` }, [2920, 2120]);
   edge('Generate export nonce', 'Bind signed export to saved revision');
   add('Read signed result file', 'httpRequest', {
-    method: 'POST', url: "={{ 'https://prooftask.com/api/agents/v1/projects/' + encodeURIComponent($json.projectId) + '/exports/record' }}",
+    method: 'POST', url: "={{ String($('Configuration').first().json.baseUrl || '').trim().replace(/\\/+$/, '') + '/api/agents/v1/projects/' + encodeURIComponent($json.projectId) + '/exports/record' }}",
     authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', sendBody: true, specifyBody: 'json',
     jsonBody: '={{ JSON.stringify({expectedAgreementDigest:$json.agreementDigest,expectedEventHash:$json.headEventHash,nonce:$json.nonce}) }}',
     options: { timeout: 20000, redirect: { redirect: { followRedirects: false, maxRedirects: 0 } },

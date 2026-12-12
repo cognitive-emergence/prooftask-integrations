@@ -52,7 +52,8 @@ export function inspectDelivery(input) {
   return { ...row, request_id: requestId, request_json: serialized, kind: row.job_id ? 'resume' : 'prepare', handover_state: 'PREPARING', handover_note: 'Preparing only. No delivery has been submitted or accepted.' };
 }
 
-export function checkProject(row, response) {
+export function checkProject(row, response, baseUrl) {
+  const origin = (b => /^https:\/\/[^\s/?#@]+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(b) ? b : 'https://prooftask.com')(String(baseUrl ?? '').trim().replace(/\/+$/, ''));
   const fail = message => ({ ...row, kind: 'invalid', handover_state: 'NEEDS_OWNER', handover_note: message });
   if (response.statusCode !== 200 || !response.body?.project) return fail('Authorized project read failed. Check the scoped credential and project access; no preparation was attempted.');
   const view = response.body, project = view.project;
@@ -63,7 +64,7 @@ export function checkProject(row, response) {
   if (!Array.isArray(criteria) || criteria.length !== materials.length || criteria.some(c => !materials.some(m => m.criterionId === c.id))) return fail('Map material items to every CURRENT agreed criterion exactly once. Completeness is not buyer acceptance.');
   const rawUrl = view.humanUrl;
   const humanUrl = typeof rawUrl === 'string' && rawUrl.startsWith('/') && !rawUrl.startsWith('//')
-    ? 'https://prooftask.com' + rawUrl : typeof rawUrl === 'string' && rawUrl.startsWith('https://prooftask.com/') ? rawUrl : '';
+    ? origin + rawUrl : typeof rawUrl === 'string' && rawUrl.startsWith(origin + '/') ? rawUrl : '';
   return { ...row, human_url: humanUrl };
 }
 
@@ -82,20 +83,20 @@ export function assessJob(row, response, mode, now) {
   const status = response.statusCode;
   const failed = message => ({ ...result, handover_note: message });
   if (!Number.isInteger(status)) return failed('Request outcome is uncertain. Retry with the SAME saved request or job ID; never clear its identity.');
-  if (status < 200 || status >= 300) return failed('Prooftask returned HTTP ' + status + '. Resolve access, input or service errors, then retry the same saved identity. No acceptance is inferred.');
+  if (status < 200 || status >= 300) return failed('ProofTask returned HTTP ' + status + '. Resolve access, input or service errors, then retry the same saved identity. No acceptance is inferred.');
   const value = response.body;
   if (!value || !/^job_[a-f0-9]{64}$/.test(value.id || '') || value.workflowReference !== 'sheet:' + row.task_id) return failed('Unexpected job response. Reconcile the same request before continuing.');
   if (mode === 'prepare' && (value.prepared?.projectId !== row.project_id || value.prepared?.envelope?.input?.requestId !== row.request_id)) return failed('Prepared request identity did not match. Stop and reconcile the saved request.');
   if (mode === 'resume' && (value.id !== row.job_id || value.requestId !== row.request_id || value.current?.projectId !== row.project_id)) return failed('Saved job identity did not match. Stop and reconcile the original task.');
   if (typeof value.submitted !== 'boolean') return failed('Missing explicit submission state. Stop and reconcile the saved request.');
-  if (value.submitted) return { ...result, job_id: value.id, handover_state: 'ALREADY_SUBMITTED', handover_note: 'This job was already submitted separately. Read its actual buyer decision in Prooftask; no new submission was made.' };
+  if (value.submitted) return { ...result, job_id: value.id, handover_state: 'ALREADY_SUBMITTED', handover_note: 'This job was already submitted separately. Read its actual buyer decision in ProofTask; no new submission was made.' };
   return { ...result, job_id: value.id, prepared_at: row.prepared_at || now, handover_state: 'PREPARED',
     handover_note: 'Saved for authorized human review. Submission and buyer acceptance remain separate.', notify: row.notified_job_id !== value.id };
 }
 
 export function notificationText(result, config) {
-  return ['Delivery ready for owner review: ' + result.task_id, 'Saved Prooftask job: ' + result.job_id,
-    result.human_url ? 'Authorized project: ' + result.human_url : 'Open the corresponding authorized project in Prooftask.',
+  return ['Delivery ready for owner review: ' + result.task_id, 'Saved ProofTask job: ' + result.job_id,
+    result.human_url ? 'Authorized project: ' + result.human_url : 'Open the corresponding authorized project in ProofTask.',
     'Queue: https://docs.google.com/spreadsheets/d/' + config.spreadsheetId + '/edit#gid=' + config.sheetId,
     'PREPARED only. Review the exact saved materials before a separate deliberate submission. Buyer acceptance and payment have not been recorded.'].join('\n');
 }

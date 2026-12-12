@@ -13,7 +13,7 @@ This lab runs the n8n editor and actual Google Sheets/Slack nodes on your comput
 The instance contains two inactive workflows:
 
 1. **Manage client delivery reviews…** — the current review candidate, with original service URLs and configuration placeholders.
-2. **SIMULATION — Client delivery reviews (local mock services)** — the runnable local copy with fake Google/Slack credentials and a synthetic Prooftask project.
+2. **SIMULATION — Client delivery reviews (local mock services)** — the runnable local copy with fake Google/Slack credentials and a synthetic ProofTask project.
 
 Open the SIMULATION workflow and click Execute workflow. A valid row should receive saved request/job IDs, one captured Slack reminder and a reminder-delivered marker. A second row should receive missing-material feedback. Execute again: the saved IDs remain stable and the confirmed reminder is skipped.
 
@@ -52,7 +52,7 @@ On this configured checkout:
 node scripts/start-n8n-lab.mjs
 ```
 
-For a new checkout, set `N8N_CLI` to an installed n8n executable and `PROOFTASK_SOURCE_ROOT` to a Prooftask source checkout. The source path is saved locally for subsequent starts. Ctrl+C in the startup terminal stops the editor and its local fixtures. No login at boot or public hosting is configured.
+For a new checkout, set `N8N_CLI` to an installed n8n executable and `PROOFTASK_SOURCE_ROOT` to a ProofTask source checkout. The source path is saved locally for subsequent starts. Ctrl+C in the startup terminal stops the editor and its local fixtures. No login at boot or public hosting is configured.
 
 ## Repeat the automated native-node simulation
 

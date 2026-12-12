@@ -2,7 +2,7 @@
 
 > Status checked 2026-11-02: #21159 is not currently verified as published; the owner received a rejection and the public listing/API return 404. References to publication below describe the previous export. For the new single-import workflow, use [delivery lifecycle setup](DELIVERY_LIFECYCLE.md).
 
-For automation consultants who keep a delivery checklist in Google Sheets and need to hand the actual materials to a responsible reviewer. This template reads the queue, identifies missing input, checks the current agreed criteria in Prooftask, saves a delivery job, writes the job ID back and posts an internal Slack reminder.
+For automation consultants who keep a delivery checklist in Google Sheets and need to hand the actual materials to a responsible reviewer. This template reads the queue, identifies missing input, checks the current agreed criteria in ProofTask, saves a delivery job, writes the job ID back and posts an internal Slack reminder.
 
 **The endpoint is an internal review handoff.** Preparation saves a job; it does not submit delivery, accept work, sign or pay. The owner reviews the saved materials before using the existing separate [send-job workflow](send-job.json). Only the authorized buyer records acceptance.
 
@@ -12,7 +12,7 @@ For the next steps, use the [complete delivery loop](DELIVERY_LOOP.md): delibera
 
 - n8n 2.39.8 or a compatible later release, using built-in Google Sheets, Crypto, Code, HTTP Request, If, Loop Over Items and Slack nodes. No community node is required.
 - A Google Sheets OAuth2 credential with read/write access to this delivery queue.
-- An existing Prooftask account, agreed project and Agent grant for that exact project with `SUBMIT_MATERIALS`. Follow the [Agent connection guide](https://prooftask.com/developers). Prooftask and other service pricing applies separately.
+- An existing ProofTask account, agreed project and Agent grant for that exact project with `SUBMIT_MATERIALS`. Follow the [Agent connection guide](https://prooftask.com/developers). ProofTask and other service pricing applies separately.
 - A Slack credential with `chat:write`; add its bot to the authorized internal review channel.
 
 ## Setup
@@ -36,9 +36,9 @@ The export is inactive and contains no credentials or pinned customer data. Keep
 | `project_id` | Exact existing authorized `delivery_…` project ID. |
 | `summary` | What this delivery contains, 10–4,000 characters. |
 | `materials_json` | JSON array, 1–20 entries, mapped to every current agreed criterion exactly once. See below. |
-| `request_id` | Workflow-managed UUID v4, persisted before calling Prooftask. Leave empty only on a new intended delivery. |
+| `request_id` | Workflow-managed UUID v4, persisted before calling ProofTask. Leave empty only on a new intended delivery. |
 | `request_json` | Workflow-managed frozen request, maximum 40,000 characters. Preserve it for every retry. |
-| `job_id` | Workflow-managed saved Prooftask job ID. |
+| `job_id` | Workflow-managed saved ProofTask job ID. |
 | `handover_state` | Operational result: `NEEDS_INPUT`, `NEEDS_OWNER`, `PREPARING`, `RETRY_SAME_REQUEST`, `PREPARED`, `ALREADY_SUBMITTED`. These are queue labels, not buyer decisions. |
 | `handover_note` | Actionable feedback or the next human step. |
 | `prepared_at` | Time this queue first observed the prepared job; not a signed timestamp or issuance time. |
@@ -56,7 +56,7 @@ The example digest describes the two bytes `{}`; it is not customer evidence. Re
 node agent/fingerprint-file.mjs /path/to/workflow.json https://your-original-reference
 ```
 
-Copy the returned object into the material's `files` array and use its identical `reference` in `references`. Do not invent hashes. This workflow checks mapping completeness and required fields. It does not fetch original links, check availability, independently verify supplied digests, judge evidence quality or decide acceptance. Prooftask performs its existing authorized request validation.
+Copy the returned object into the material's `files` array and use its identical `reference` in `references`. Do not invent hashes. This workflow checks mapping completeness and required fields. It does not fetch original links, check availability, independently verify supplied digests, judge evidence quality or decide acceptance. ProofTask performs its existing authorized request validation.
 
 ## Normal run and recovery
 
@@ -73,7 +73,7 @@ Copy the returned object into the material's `files` array and use its identical
 | Source is edited after its request was frozen | Restore the original values to reconcile/retry. Use a new task row for a deliberate new delivery revision. |
 | Reminder fails after the job was saved | Rerun. The workflow reads the saved job and retries the reminder instead of creating another delivery. |
 | Slack succeeds but its response or marker is lost | Reconcile the reminder. A rerun may send a duplicate reminder; notifications are not promised exactly once. |
-| Existing job was submitted separately | Mark `ALREADY_SUBMITTED`, leave the actual buyer decision in Prooftask, and do not create or submit anything new. |
+| Existing job was submitted separately | Mark `ALREADY_SUBMITTED`, leave the actual buyer decision in ProofTask, and do not create or submit anything new. |
 | Credential/grant revoked or replaced | Ask the owner to reconcile authorization. A replacement grant does not inherit the original saved jobs. |
 
 ## Customization
@@ -84,4 +84,4 @@ Map your existing task system to these columns, or replace Slack with your own a
 
 `node --test tests/n8n-delivery-queue.test.mjs` checks missing/changed materials, exact agreement mappings, failed and mismatching responses, replay identity and notification boundaries. `node scripts/check.mjs` checks all exported workflows, including the marketplace edition.
 
-The optional engine check uses a real n8n 2.39.8 engine and the actual isolated Prooftask server with synthetic parties. Google Sheets and Slack transport are replaced only in temporary test copies; no real customer queue, Slack channel or production Prooftask project is touched. It verifies graph execution and recovery, not the customer's OAuth setup or live external-service acceptance.
+The optional engine check uses a real n8n 2.39.8 engine and the actual isolated ProofTask server with synthetic parties. Google Sheets and Slack transport are replaced only in temporary test copies; no real customer queue, Slack channel or production ProofTask project is touched. It verifies graph execution and recovery, not the customer's OAuth setup or live external-service acceptance.

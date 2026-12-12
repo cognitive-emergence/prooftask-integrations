@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { apiUrl } from './n8n-base-url.mjs';
 import { selectQueue, inspectDelivery, checkProject, confirmSnapshot, assessJob, notificationText, confirmedReminder } from './n8n-delivery-queue.mjs';
 
 export function deliveryQueueWorkflow() {
@@ -26,23 +27,23 @@ export function deliveryQueueWorkflow() {
       { onError: 'continueRegularOutput', retryOnFail: true, maxTries: 2, waitBetweenTries: 1000, notes: 'Select Header Auth: Authorization = Bearer <project-scoped Agent token>. Errors are handled explicitly; never paste credentials into inputs.', notesInFlow: true });
   }
   add('Run delivery handover', 'manualTrigger', 1, [0, 220], {});
-  add('Configuration', 'code', 2, [220, 220], { jsCode: "// Only non-secret configuration. Configure credentials on their respective nodes.\nconst configuration = {spreadsheetId:'REPLACE_SPREADSHEET_ID',sheetId:'0',slackChannelId:'REPLACE_SLACK_CHANNEL_ID'};\nif (!/^[a-zA-Z0-9_-]{20,}$/.test(configuration.spreadsheetId) || configuration.spreadsheetId.startsWith('REPLACE') || !/^\\d+$/.test(configuration.sheetId) || !/^[CG][A-Z0-9]+$/.test(configuration.slackChannelId)) throw new Error('Set spreadsheetId, numeric sheetId and the authorized Slack channel ID in Configuration.');\nreturn [{json:configuration}];" });
+  add('Configuration', 'code', 2, [220, 220], { jsCode: "// Only non-secret configuration. Configure credentials on their respective nodes.\nconst configuration = {spreadsheetId:'REPLACE_SPREADSHEET_ID',sheetId:'0',slackChannelId:'REPLACE_SLACK_CHANNEL_ID',baseUrl:'https://prooftask.com'};\nif(!/^https:\\/\\/[^\\s/?#@]+$|^http:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/.test(String(configuration.baseUrl)))throw new Error('Set baseUrl to the ProofTask address without a trailing slash, for example https://prooftask.com.');\nif (!/^[a-zA-Z0-9_-]{20,}$/.test(configuration.spreadsheetId) || configuration.spreadsheetId.startsWith('REPLACE') || !/^\\d+$/.test(configuration.sheetId) || !/^[CG][A-Z0-9]+$/.test(configuration.slackChannelId)) throw new Error('Set spreadsheetId, numeric sheetId and the authorized Slack channel ID in Configuration.');\nreturn [{json:configuration}];" });
   add('Read delivery queue', 'googleSheets', 4.7, [440, 220], { ...sheet, operation: 'read', options: {} });
   code('Select queued deliveries', [660, 220], selectQueue, 'return run($input.all());');
   add('One delivery at a time', 'splitInBatches', 3, [880, 220], { batchSize: 1, options: {} });
   add('Candidate request ID', 'crypto', 2, [1100, 320], { action: 'generate', encodingType: 'uuid', dataPropertyName: 'candidate_request_id' });
   code('Inspect delivery', [1320, 320], inspectDelivery, `return [{json:run($input.first().json),${pair}}];`);
   condition('Input is complete', [1540, 320], '={{ $json.kind }}', 'invalid', 'notEquals');
-  request('Read agreed project', [1760, 220], 'GET', "={{ 'https://prooftask.com/api/agents/v1/projects/' + encodeURIComponent($json.project_id) }}");
-  code('Check agreed criteria', [1980, 220], checkProject, `return [{json:run($('Inspect delivery').item.json,$input.first().json),${pair}}];`);
+  request('Read agreed project', [1760, 220], 'GET', apiUrl('Configuration', "'/api/agents/v1/projects/' + encodeURIComponent($json.project_id)"));
+  code('Check agreed criteria', [1980, 220], checkProject, `return [{json:run($('Inspect delivery').item.json,$input.first().json,${config}.baseUrl),${pair}}];`);
   condition('Project permits handover', [2200, 220], '={{ $json.kind }}', 'invalid', 'notEquals');
   condition('Saved job exists', [2420, 120], '={{ $json.kind }}', 'resume');
-  request('Read saved job', [2640, -60], 'GET', "={{ 'https://prooftask.com/api/agents/v1/jobs/' + $json.job_id }}");
+  request('Read saved job', [2640, -60], 'GET', apiUrl('Configuration', "'/api/agents/v1/jobs/' + $json.job_id"));
   code('Assess saved job', [2860, -60], assessJob, `return [{json:run(${projectRow},$input.first().json,'resume',new Date().toISOString()),${pair}}];`);
   update('Persist retry identity', [2640, 340], ['task_id', 'request_id', 'request_json', 'handover_state', 'handover_note']);
   add('Read persisted request', 'googleSheets', 4.7, [2860, 340], { ...sheet, operation: 'read', filtersUI: { values: [{ lookupColumn: 'task_id', lookupValue: '={{ $json.task_id }}' }] }, options: {} });
   code('Confirm persisted request', [3080, 340], confirmSnapshot, `return [{json:run(${projectRow},$input.all()),${pair}}];`);
-  request('Prepare saved delivery', [3300, 340], 'POST', 'https://prooftask.com/api/agents/v1/jobs', '={{ $json.request_json }}');
+  request('Prepare saved delivery', [3300, 340], 'POST', apiUrl('Configuration', "'/api/agents/v1/jobs'"), '={{ $json.request_json }}');
   code('Assess preparation', [3520, 340], assessJob, `return [{json:run(${projectRow},$input.first().json,'prepare',new Date().toISOString()),${pair}}];`);
   update('Write handover result', [3740, 120], ['task_id', 'job_id', 'prepared_at', 'handover_state', 'handover_note']);
   // The sheet only receives operational fields; notification metadata is restored from the current paired result.
@@ -90,7 +91,7 @@ For automation consultants who track completed client work in Google Sheets and 
 
 ### How it works
 1. Read rows marked \`ready_for_review=YES\` and process one delivery at a time.
-2. Check material references, file metadata and the current Prooftask agreement.
+2. Check material references, file metadata and the current ProofTask agreement.
 3. Save the request before preparing a delivery job, so retries reuse its identity.
 4. Write the result back and send the responsible team a Slack reminder.
 
@@ -104,7 +105,7 @@ A prepared job is ready for internal review. Submission requires a separate deli
 5. Select a Slack credential with \`chat:write\` and add its bot to the review channel.
 6. Mark a ready row **YES** and run manually. Allow only one execution per queue at a time.
 
-Requires an agreed Prooftask project, Google Sheets and Slack; service pricing applies. No community nodes are needed. See the [setup and recovery guide](https://github.com/cognitive-emergence/prooftask-integrations/blob/main/n8n/DELIVERY_QUEUE.md).`, 1);
+Requires an agreed ProofTask project, Google Sheets and Slack; service pricing applies. No community nodes are needed. See the [setup and recovery guide](https://github.com/cognitive-emergence/prooftask-integrations/blob/main/n8n/DELIVERY_QUEUE.md).`, 1);
   note('Section 1 — delivery queue', [-40, 0], 1060, 800, `## 1. Load the delivery queue
 
 Read ready rows and skip jobs already notified. Duplicate task IDs stop the run before writes.`, 7);
@@ -123,7 +124,7 @@ Write the verified job ID and operational state back to the same task row. Only 
   note('Section 6 — reviewer reminder', [4380, 0], 860, 800, `## 6. Remind the responsible team
 
 Send internal review references, then mark the confirmed reminder. Normal reruns skip it; an uncertain Slack result may duplicate the reminder.`, 7);
-  return { name: 'Prepare client delivery reviews from Google Sheets with Prooftask and Slack', nodes, connections, active: false, pinData: {}, settings: { executionOrder: 'v1', saveDataSuccessExecution: 'none', saveDataErrorExecution: 'none', saveManualExecutions: false }, tags: [] };
+  return { name: 'Prepare client delivery reviews from Google Sheets with ProofTask and Slack', nodes, connections, active: false, pinData: {}, settings: { executionOrder: 'v1', saveDataSuccessExecution: 'none', saveDataErrorExecution: 'none', saveManualExecutions: false }, tags: [] };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

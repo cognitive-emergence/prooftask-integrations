@@ -12,6 +12,8 @@ import { createServer, request as httpRequest } from 'node:http';
 import { createServer as netServer } from 'node:net';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
+import { pointUrlAt } from './n8n-base-url.mjs';
+import { SETTINGS } from './build-n8n-client-signoff.mjs';
 
 const source = process.env.PROOFTASK_SOURCE_ROOT, cli = process.env.N8N_CLI, PINNED = '2.39.8';
 if (!source || !cli) throw new Error('Set PROOFTASK_SOURCE_ROOT to a Prooftask checkout and N8N_CLI to the n8n ' + PINNED + ' executable.');
@@ -127,7 +129,7 @@ function testCopy(name, id, changes = {}) {
   const flow = JSON.parse(exportBytes(name)); flow.id = id; flow.name += ' (' + id + ')';
   for (const node of flow.nodes) {
     if (node.webhookId) node.webhookId = randomUUID();
-    if (node.type.endsWith('.httpRequest')) { node.parameters.url = node.parameters.url.replace('https://prooftask.com/api/agents/v1', proxyOrigin + '/api/agents/v1'); node.credentials = { httpHeaderAuth: { id: credentialIds.header, name: 'Simulation only: Prooftask agent' } }; }
+    if (node.type.endsWith('.httpRequest')) { node.parameters.url = pointUrlAt(node.parameters.url, proxyOrigin, SETTINGS); node.credentials = { httpHeaderAuth: { id: credentialIds.header, name: 'Simulation only: Prooftask agent' } }; }
     if (node.type.endsWith('.slack')) { node.parameters.channelId.value = changes.channel; node.credentials = { slackApi: { id: credentialIds.slack, name: 'Simulation only: Slack' } }; }
     if (node.type.endsWith('.n8n')) node.credentials = { n8nApi: { id: credentialIds.n8n, name: 'Simulation only: this n8n' } };
     if (node.type.endsWith('.formTrigger')) node.parameters.options.path = id + '-form';
@@ -135,7 +137,7 @@ function testCopy(name, id, changes = {}) {
       if (changes.drive === 'deactivated') node.disabled = true;
       else Object.assign(node, { type: 'n8n-nodes-base.httpRequest', typeVersion: 4.2, parameters: { method: 'POST', url: fixtureOrigin + '/drive-stub/upload', sendBody: true, contentType: 'binaryData', inputDataFieldName: 'data', options: {} } });
     }
-    if (node.name === 'Subscription') node.parameters.assignments.assignments[0].value = changes.subscriptionId;
+    if (node.name === SETTINGS && changes.subscriptionId) node.parameters.assignments.assignments.find(a => a.name === 'subscriptionId').value = changes.subscriptionId;
     if (node.type.endsWith('.scheduleTrigger')) node.parameters = { rule: { interval: [{ field: 'seconds', secondsInterval: 4 }] } };
   }
   return flow;

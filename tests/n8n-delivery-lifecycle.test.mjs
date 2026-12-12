@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { deliveryLifecycleWorkflow, validateConfiguration, selectReviewedJob } from '../scripts/build-n8n-delivery-lifecycle.mjs';
-const config = { operation: 'submit', spreadsheetId: 'sheet-with-a-long-identifier', sheetId: '0', reviewedTaskId: 'task-1', reviewedJobId: 'job_' + 'a'.repeat(64), reviewedRequestId: '11111111-1111-4111-8111-111111111111', submitConfirmed: true };
+const config = { operation: 'submit', spreadsheetId: 'sheet-with-a-long-identifier', sheetId: '0', reviewedTaskId: 'task-1', reviewedJobId: 'job_' + 'a'.repeat(64), reviewedRequestId: '11111111-1111-4111-8111-111111111111', submitConfirmed: true, baseUrl: 'https://prooftask.com' };
 const row = { task_id: config.reviewedTaskId, job_id: config.reviewedJobId, request_id: config.reviewedRequestId, project_id: 'delivery_test' };
 row.request_json = JSON.stringify({ requestId: row.request_id, projectId: row.project_id, workflowReference: 'sheet:' + row.task_id });
 
 test('submit requires explicit operator approval; queue fields cannot provide it', () => {
   assert.deepEqual(validateConfiguration(config), config);
-  for (const change of [{ operation: 'automatic' }, { submitConfirmed: false }, { reviewedJobId: '' }, { reviewedRequestId: '' }, { reviewedTaskId: '' }]) assert.throws(() => validateConfiguration({ ...config, ...change }));
+  for (const change of [{ operation: 'automatic' }, { submitConfirmed: false }, { reviewedJobId: '' }, { reviewedRequestId: '' }, { reviewedTaskId: '' }, { baseUrl: '' }, { baseUrl: 'http://prooftask.com' }, { baseUrl: 'https://prooftask.com/api' }]) assert.throws(() => validateConfiguration({ ...config, ...change }));
   assert.throws(() => selectReviewedJob([{ json: { ...row, confirmed: true } }], { ...config, submitConfirmed: false }));
   assert.throws(() => selectReviewedJob([{ json: row }], { ...config, operation: 'prepare' }));
 });
