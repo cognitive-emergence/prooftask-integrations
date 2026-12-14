@@ -9,7 +9,7 @@ Start with the [client sign-off form](CLIENT_SIGNOFF.md). Import [client-signoff
 
 The team queue, [delivery-lifecycle.json](delivery-lifecycle.json), is unchanged. It prepares deliveries from Sheet rows, submits the version an operator reviewed and syncs the buyer’s decision back to the same rows. Choose it when several people share one queue and want every revision as a row.
 
-These workflows use built-in n8n nodes and the existing ProofTask API. Import JSON using n8n's import-from-file action. The ProofTask address is set once per workflow: `baseUrl` in its **ProofTask settings** or **Configuration** node (default `https://prooftask.com`). The three building blocks prepare-job.json, send-job.json and events.json are byte-identical copies of the files the site publishes and use https://prooftask.com directly. All exports are inactive and contain no credentials or real delivery data.
+These workflows use built-in n8n nodes and the existing ProofTask API. Import JSON using n8n's import-from-file action. The ProofTask address is set once per workflow: `baseUrl` in its **ProofTask settings** or **Configuration** node (default `https://prooftask.com`). Workflows that send Slack or email messages also have `locale` there (`en` by default; `zh-CN`, `ja`, `ko`, `ar`, `es`, `pt-BR`) for the language of those messages. The three building blocks prepare-job.json, send-job.json and events.json are byte-identical copies of the files the site publishes and use https://prooftask.com directly. All exports are inactive and contain no credentials or real delivery data.
 
 ## 1. Try public discovery
 
