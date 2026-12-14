@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { planDelivery, workflowExportFile, assignFiles, freezeRequest, reviewPrepared, signoffResult, decisionNotice, newNotices } from '../scripts/n8n-client-signoff.mjs';
-import { clientSignoffExports, clientSignoffWorkflow, clientSignoffNotifyWorkflow, SETTINGS, BASE_URL_EXPRESSION } from '../scripts/build-n8n-client-signoff.mjs';
+import { clientSignoffExports, clientSignoffWorkflow, clientSignoffNotifyWorkflow, clientSignoffStatusWorkflow, SETTINGS, BASE_URL_EXPRESSION, LOCALES } from '../scripts/build-n8n-client-signoff.mjs';
 
 // Synthetic project using the five required criterion IDs of the public business-automation template.
 const ids = ['test-cases', 'live-run', 'failure-alerts', 'run-history', 'handover'];
@@ -202,10 +202,10 @@ test('a decision notice is tied to the exact saved delivery and carries the clie
   const superseded = job({ id: 'job_' + 'd'.repeat(64), appliesToSavedSubmission: false, decisionForSavedSubmission: null }, { state: 'BUYER_CONFIRMED', submissionId: 'sub-2' }, { nextAction: 'RECONCILE_SUBMISSION' });
   const accepted = decisionNotice(projectId, { statusCode: 200, body: [superseded, job({ decisionForSavedSubmission: 'ACCEPT' }, { state: 'BUYER_CONFIRMED', reviewId: 'rev-1' }, { nextAction: 'RECORD_ACCEPTANCE', acceptedForSavedSubmission: true })] }, reviewView('ACCEPT'));
   assert.equal(accepted.status, 'ACCEPTED'); assert.equal(accepted.accepted, true); assert.equal(accepted.jobId, 'job_' + 'e'.repeat(64)); assert.equal(accepted.submissionId, 'sub-2'); assert.equal(accepted.notify, true);
-  assert.match(accepted.text, /accepted the delivery for "Synthetic lead intake"/); assert.match(accepted.text, /Synthetic client comment/); assert.match(accepted.text, /https:\/\/prooftask.com\/provider\?delivery=/); assert.match(accepted.text, /not payment/);
+  assert.match(accepted.text, /accepted the delivery for "\u2068Synthetic lead intake\u2069"/); assert.match(accepted.text, /Synthetic client comment/); assert.match(accepted.text, /https:\/\/prooftask.com\/provider\?delivery=/); assert.match(accepted.text, /not payment/);
   assert.equal(accepted.paymentVerified, false); assert.equal(accepted.recordVerified, false);
   const changes = decisionNotice(projectId, { statusCode: 200, body: [job({ decisionForSavedSubmission: 'REQUEST_CHANGES' }, { state: 'CHANGES_REQUESTED', reviewId: 'rev-1' }, { nextAction: 'PREPARE_CORRECTION' })] }, reviewView('REQUEST_CHANGES'));
-  assert.equal(changes.status, 'CHANGES_REQUESTED'); assert.equal(changes.accepted, false); assert.match(changes.text, /Criterion failure-alerts: needs changes — Note for failure-alerts/); assert.ok(!changes.text.includes('Note for handover'));
+  assert.equal(changes.status, 'CHANGES_REQUESTED'); assert.equal(changes.accepted, false); assert.match(changes.text, /\u2068Criterion failure-alerts\u2069: needs changes — \u2068Note for failure-alerts\u2069/); assert.ok(!changes.text.includes('Note for handover'));
   assert.match(changes.text, /run the sign-off form again for the same project/);
   const stale = decisionNotice(projectId, { statusCode: 200, body: [job({ decisionForSavedSubmission: 'REQUEST_CHANGES' }, { state: 'CHANGES_REQUESTED', reviewId: 'rev-1' }, { nextAction: 'PREPARE_CORRECTION' })] }, reviewView('REQUEST_CHANGES', 'another-review'));
   assert.match(stale.text, /comments could not be read/, 'Comments from another review are never attached.');
@@ -331,4 +331,117 @@ test('the event notifier takes the subscription ID from the event header, so not
   const subscription = flow.nodes.find(n => n.name === SETTINGS).parameters.assignments.assignments.find(a => a.name === 'subscriptionId');
   assert.equal(subscription.value, "={{ $json.sentSubscriptionId || 'REPLACE_SUBSCRIPTION_ID' }}");
   assert.deepEqual(flow.connections['Exact signed bytes'].main[0].map(e => e.node), [SETTINGS]); assert.deepEqual(flow.connections[SETTINGS].main[0].map(e => e.node), ['Verify event']);
+});
+
+// C-R3: an agreement ended by termination is reported as such, with the state of its result record.
+const ended = (recordIssuance, extra = {}) => view('TERMINATED', { view: { recordIssuance }, ...extra });
+const terminatedJob = (overrides = {}, current = {}) => job(overrides, { state: 'TERMINATED', ...current }, { nextAction: 'REVIEW_CURRENT_PROJECT' });
+
+test('a terminated agreement is reported as ended, never as a review or a missing decision, with its record status', () => {
+  const pending = decisionNotice(projectId, { statusCode: 200, body: [terminatedJob()] }, ended({ state: 'PENDING', outcome: 'TERMINATED', terminationBasis: 'MUTUAL', continuation: 'WAITING_COVERAGE' }));
+  assert.equal(pending.status, 'TERMINATED'); assert.equal(pending.accepted, false); assert.equal(pending.notify, true); assert.equal(pending.state, 'TERMINATED'); assert.equal(pending.recordIssuance, 'PENDING');
+  assert.match(pending.subject, /^ProofTask: Agreement ended \(terminated\) for "⁨Synthetic lead intake⁩"\.$/);
+  assert.match(pending.text, /Both parties agreed to end the agreement\./); assert.match(pending.text, /Result record: issuance pending, waiting for a credit\./);
+  assert.match(pending.text, /The last delivery, sent as job …eeeeeeee \(submission sub-2\), has no recorded decision\./); assert.match(pending.text, /Termination is not acceptance\./);
+  assert.doesNotMatch(pending.text, /needs your review|none yet|state TERMINATED/);
+  assert.doesNotMatch(pending.text, /eligible for payment|approved|ready to pay/i);
+  const issued = decisionNotice(projectId, { statusCode: 200, body: [terminatedJob()] }, ended({ state: 'ISSUED', outcome: 'TERMINATED', terminationBasis: 'UNANSWERED', continuation: 'ISSUED' }));
+  assert.equal(issued.status, 'TERMINATED'); assert.equal(issued.recordIssuance, 'ISSUED'); assert.notEqual(issued.key, pending.key, 'record.issued after the termination is a new notice');
+  assert.match(issued.text, /Result record: issued \(terminated\)\./); assert.match(issued.text, /not answered within 14 days/);
+  const memory = {};
+  assert.equal(newNotices([pending], memory).length, 1); assert.equal(newNotices([pending], memory).length, 0); assert.equal(newNotices([issued], memory).length, 1); assert.equal(newNotices([issued], memory).length, 0);
+  // The project read is the freshest view: a job read just before the termination, or a milestone job whose agreement ended, is still reported as ended.
+  assert.equal(decisionNotice(projectId, { statusCode: 200, body: [job()] }, ended({ state: 'NOT_READY', outcome: null })).status, 'TERMINATED');
+  assert.equal(decisionNotice(projectId, { statusCode: 200, body: [terminatedJob({ projectState: 'TERMINATED', obligation: 'm1' }, { state: 'CHANGES_REQUESTED' })] }, null).status, 'TERMINATED');
+  const unread = decisionNotice(projectId, { statusCode: 200, body: [terminatedJob()] }, null);
+  assert.equal(unread.status, 'TERMINATED'); assert.match(unread.text, /Result record: the status could not be read; open the project\./); assert.equal(unread.recordIssuance, null);
+  const decided = decisionNotice(projectId, { statusCode: 200, body: [terminatedJob({ decisionForSavedSubmission: 'REQUEST_CHANGES' }, { reviewId: 'rev-1' })] }, ended({ state: 'NOT_READY', outcome: null }));
+  assert.match(decided.text, /Decision: REQUEST_CHANGES — for the delivery sent as job …eeeeeeee/); assert.match(decided.text, /Result record: not issued yet\./);
+  const noReview = terminatedJob(); delete noReview.current.reviewId;
+  assert.equal(decisionNotice(projectId, { statusCode: 200, body: [noReview] }, ended({ state: 'NOT_READY' })).status, 'TERMINATED', 'A project without any review and a job without reviewId is read safely.');
+  // Other states that need a look stay REVIEW_NEEDED.
+  assert.equal(decisionNotice(projectId, { statusCode: 200, body: [job({ decisionForSavedSubmission: 'ACCEPT' }, { state: 'CONFIRMATION_CONTESTED', reviewId: 'r' }, { nextAction: 'REVIEW_CURRENT_PROJECT' })] }, view('CONFIRMATION_CONTESTED')).status, 'REVIEW_NEEDED');
+});
+
+test('an agreement ended before any delivery is notified once; without termination nothing is sent', () => {
+  const none = decisionNotice(projectId, { statusCode: 200, body: [] }, ended({ state: 'ISSUED', outcome: 'TERMINATED', terminationBasis: 'UNANSWERED' }));
+  assert.equal(none.status, 'TERMINATED'); assert.equal(none.notify, true); assert.equal(none.jobId, null); assert.equal(none.accepted, false);
+  assert.match(none.text, /No delivery was sent for this agreement as a saved job\./); assert.match(none.text, /Result record: issued \(terminated\)\./);
+  assert.equal(none.url, 'https://prooftask.com/provider?delivery=' + projectId);
+  assert.equal(decisionNotice(projectId, { statusCode: 200, body: [] }, view('LOCKED')).notify, false);
+});
+
+test('final outcomes state whether the result record is issued, and its issuance is a new notice', () => {
+  const acceptedJob = job({ decisionForSavedSubmission: 'ACCEPT' }, { state: 'BUYER_CONFIRMED', reviewId: 'rev-1' }, { nextAction: 'RECORD_ACCEPTANCE', acceptedForSavedSubmission: true });
+  const withRecord = state => { const v = reviewView('ACCEPT'); v.body.recordIssuance = { state, outcome: state === 'ISSUED' ? 'ACCEPTED' : null, continuation: state === 'ISSUED' ? 'ISSUED' : 'NONE' }; return v; };
+  const before = decisionNotice(projectId, { statusCode: 200, body: [acceptedJob] }, withRecord('PENDING')), after = decisionNotice(projectId, { statusCode: 200, body: [acceptedJob] }, withRecord('ISSUED'));
+  assert.equal(before.status, 'ACCEPTED'); assert.equal(after.status, 'ACCEPTED'); assert.notEqual(before.key, after.key);
+  assert.match(before.text, /Result record: issuance pending\. Open the project/); assert.match(after.text, /Result record: issued \(accepted\)\./); assert.match(after.text, /Acceptance is not payment/);
+  const rejected = view('BUYER_REJECTED', { view: { recordIssuance: { state: 'ISSUED', outcome: 'REJECTED' } } });
+  const r = decisionNotice(projectId, { statusCode: 200, body: [job({ decisionForSavedSubmission: 'REJECT' }, { state: 'BUYER_REJECTED', reviewId: 'r' }, { nextAction: 'RECORD_REJECTION' })] }, rejected);
+  assert.equal(r.accepted, false); assert.match(r.text, /Result record: issued \(rejected\)\./);
+  const waiting = decisionNotice(projectId, { statusCode: 200, body: [job()] }, view('SUBMITTED', { view: { recordIssuance: { state: 'NOT_READY' } } }));
+  assert.ok(!/Result record/.test(waiting.text), 'Only a final outcome has a result record line.');
+});
+
+// C-F4: notices in the configured language, with party-supplied text isolated.
+test('notices are written in the configured locale, consistently with the product terminology', () => {
+  const changesJob = job({ decisionForSavedSubmission: 'REQUEST_CHANGES' }, { state: 'CHANGES_REQUESTED', reviewId: 'rev-1' }, { nextAction: 'PREPARE_CORRECTION' });
+  const notMet = reviewView('REQUEST_CHANGES'); notMet.body.project.review.payload.criteria[0].verdict = 'NOT_MET';
+  const acceptedJob = job({ decisionForSavedSubmission: 'ACCEPT' }, { state: 'BUYER_CONFIRMED', reviewId: 'rev-1' }, { nextAction: 'RECORD_ACCEPTANCE', acceptedForSavedSubmission: true });
+  const expected = { 'zh-CN': ['要求修改', '未达标', '达标', '买方意见', '结果记录：已签发（已验收）'], ja: ['変更を依頼', '未達成', '達成', '買い手のコメント', '結果記録：発行済み（検収済み）'],
+    ko: ['변경을 요청', '미충족', '충족', '구매자 의견', '결과 기록: 발급됨(검수 완료)'], ar: ['طلب', 'غير مستوفى', 'مستوفى', 'تعليق المشتري', 'سجل النتيجة: صدر (مقبول)'],
+    es: ['solicitó cambios', 'no cumplido', 'cumplido', 'Comentario del comprador', 'Registro de resultado: emitido (aceptada)'], 'pt-BR': ['pediu alterações', 'não atendido', 'atendido', 'Comentário do comprador', 'Registro de resultado: emitido (aceito)'] };
+  assert.deepEqual(LOCALES, ['en', ...Object.keys(expected)]);
+  for (const [locale, [asked, notMetWord, metWord, comment, issuedLine]] of Object.entries(expected)) {
+    const changes = decisionNotice(projectId, { statusCode: 200, body: [changesJob] }, notMet, undefined, locale);
+    assert.equal(changes.locale, locale); assert.equal(changes.status, 'CHANGES_REQUESTED'); assert.equal(changes.key, decisionNotice(projectId, { statusCode: 200, body: [changesJob] }, notMet).key, 'The key does not depend on the language.');
+    assert.ok(changes.text.includes(asked), locale + ': ' + changes.text); assert.ok(changes.text.includes(': ' + notMetWord) || changes.text.includes('：' + notMetWord), locale + ' verdict'); assert.ok(changes.text.includes(comment), locale);
+    assert.doesNotMatch(changes.text, /asked for changes|needs changes|not met|Client's comment|Project:/, locale + ' has no English left');
+    const accepted = reviewView('ACCEPT'); accepted.body.recordIssuance = { state: 'ISSUED', outcome: 'ACCEPTED' };
+    const a = decisionNotice(projectId, { statusCode: 200, body: [acceptedJob] }, accepted, undefined, locale);
+    assert.ok(a.text.includes(issuedLine), locale + ': ' + a.text); assert.ok(a.text.includes(metWord), locale);
+    for (const notice of [changes, a, decisionNotice(projectId, { statusCode: 200, body: [terminatedJob()] }, ended({ state: 'PENDING', outcome: 'TERMINATED', terminationBasis: 'MUTUAL', continuation: 'WAITING_COVERAGE' }), undefined, locale),
+      decisionNotice(projectId, { statusCode: 200, body: [] }, ended({ state: 'NOT_READY', terminationBasis: 'UNANSWERED' }), undefined, locale), decisionNotice(projectId, { statusCode: 503 }, null, undefined, locale),
+      decisionNotice(projectId, { statusCode: 200, body: [job({}, { state: 'SUBMITTED' }, { nextAction: 'WAIT_FOR_HUMAN' })] }, null, undefined, locale)]) {
+      assert.doesNotMatch(notice.text + notice.subject, /undefined|\{\w+\}/, locale + ': every string exists in the table');
+      assert.notEqual(notice.text, decisionNotice(projectId, { statusCode: 503 }, null).text);
+    }
+  }
+  const en = decisionNotice(projectId, { statusCode: 200, body: [changesJob] }, notMet);
+  assert.match(en.text, /: not met — /); assert.equal(en.locale, 'en');
+  for (const other of [undefined, '', 'fr', 'EN', 'zh']) assert.equal(decisionNotice(projectId, { statusCode: 200, body: [changesJob] }, notMet, undefined, other).text, en.text, String(other) + ' falls back to English');
+  assert.equal(decisionNotice(projectId, { statusCode: 200, body: [changesJob] }, notMet, undefined, 'zh_cn').locale, 'zh-CN');
+});
+
+test('party-supplied names, titles and comments are isolated, so right-to-left text cannot reorder the sentence', () => {
+  const rtl = view('BUYER_CONFIRMED', { project: { agreement: { digest, title: 'أتمتة‮ العملاء', buyer: { id: 'b', legalName: 'شركة ⁩المشتري' }, criteria: ids.map(id => ({ id, title: 'Criterion ' + id })) },
+    review: { id: 'rev-1', payload: { action: 'ACCEPT', submissionId: 'sub-2', reason: 'تم ⁦التحقق', criteria: [{ criterionId: 'test-cases', verdict: 'MET', note: 'ملاحظة' }] } } } });
+  rtl.body.recordIssuance = { state: 'ISSUED', outcome: 'ACCEPTED' };
+  const acceptedJob = job({ decisionForSavedSubmission: 'ACCEPT' }, { state: 'BUYER_CONFIRMED', reviewId: 'rev-1' }, { nextAction: 'RECORD_ACCEPTANCE', acceptedForSavedSubmission: true });
+  for (const locale of LOCALES) {
+    const n = decisionNotice(projectId, { statusCode: 200, body: [acceptedJob] }, rtl, undefined, locale);
+    for (const value of ['أتمتة العملاء', 'شركة المشتري', 'تم التحقق', 'Criterion test-cases', 'ملاحظة']) assert.ok(n.text.includes('⁨' + value + '⁩'), locale + ': ' + value);
+    assert.ok(!/[‪-‮⁦⁧]/.test(n.text), 'Embedded bidi controls are removed.');
+    assert.equal((n.text.match(/⁨/g) || []).length, (n.text.match(/⁩/g) || []).length, 'Every isolate is closed.');
+    assert.ok(!/⁨https?:/.test(n.text), 'Links stay outside the isolates so Slack still links them.');
+  }
+});
+
+test('the notice workflows carry one locale setting (default en) and pass it with the address', () => {
+  for (const build of [clientSignoffNotifyWorkflow, clientSignoffStatusWorkflow]) {
+    const flow = build(), settings = flow.nodes.find(n => n.name === SETTINGS);
+    assert.equal(settings.parameters.assignments.assignments.find(a => a.name === 'locale').value, 'en');
+    assert.match(settings.notes, /zh-CN, ja, ko, ar, es, pt-BR/);
+    const code = flow.nodes.find(n => ['Decision notice', 'Status notice'].includes(n.name)).parameters.jsCode;
+    assert.ok(code.includes("$('" + SETTINGS + "').first().json.locale"));
+  }
+  assert.equal(clientSignoffWorkflow().nodes.find(n => n.name === SETTINGS).parameters.assignments.assignments.some(a => a.name === 'locale'), false, 'The form itself sends no notice.');
+  // Run the exported Status notice code as n8n would, in Japanese.
+  const flow = clientSignoffStatusWorkflow(), code = flow.nodes.find(n => n.name === 'Status notice').parameters.jsCode;
+  const changesJob = job({ decisionForSavedSubmission: 'REQUEST_CHANGES' }, { state: 'CHANGES_REQUESTED', reviewId: 'rev-1' }, { nextAction: 'PREPARE_CORRECTION' });
+  const nodes = { 'One item per project': [{ json: { projectId } }], 'Read saved deliveries': [{ json: { statusCode: 200, body: [changesJob] } }], [SETTINGS]: [{ json: { baseUrl: 'https://prooftask.com', locale: 'ja' } }] };
+  const $ = name => ({ all: () => nodes[name], first: () => nodes[name][0] }), memory = {};
+  const out = new Function('$', '$input', '$getWorkflowStaticData', code)($, { all: () => [reviewView('REQUEST_CHANGES')] }, () => memory);
+  assert.equal(out.length, 1); assert.equal(out[0].json.locale, 'ja'); assert.match(out[0].json.text, /変更を依頼しました/);
 });

@@ -69,3 +69,13 @@ test('status links follow the configured ProofTask address and accept absolute h
   const config = jobStatusWorkflow().nodes.find(n => n.name === 'Configuration').parameters.jsCode;
   assert.match(config, /baseUrl:'https:\/\/prooftask\.com'/);
 });
+
+test('a terminated agreement is written as ended, never as accepted', () => {
+  for (const change of [v => { v.body.current.state = 'TERMINATED'; v.body.decisionForSavedSubmission = null; }, v => { v.body.obligation = 'm1'; v.body.projectState = 'TERMINATED'; v.body.current.state = 'CHANGES_REQUESTED'; v.body.decisionForSavedSubmission = 'REQUEST_CHANGES'; }]) {
+    const value = response(); change(value); value.body.continuation = { schema: 'prooftask.automation-continuation/v1', nextAction: 'REVIEW_CURRENT_PROJECT', acceptedForSavedSubmission: false };
+    const result = savedJobStatus(row, value);
+    assert.equal(result.review_accepted, 'NO'); assert.equal(result.review_next_action, 'REVIEW_CURRENT_PROJECT');
+    assert.match(result.review_note, /ended by termination\. This is not acceptance/); assert.match(result.review_note, /result record is issued/);
+  }
+  assert.doesNotMatch(savedJobStatus(row, response()).review_note, /termination/);
+});

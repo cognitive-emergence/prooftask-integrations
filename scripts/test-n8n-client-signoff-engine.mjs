@@ -288,7 +288,7 @@ try {
   buyerReview(projectA, 'REQUEST_CHANGES', 'The failure alert did not name the failed step.', { 'failure-alerts': ['NEEDS_CHANGES', 'The alert must name the failed step.'] });
   const review1 = project(projectA).review;
   const changeNotice = await until(() => messages('CNOTIFY')[0], 'the changes-requested webhook notification');
-  assert.match(changeNotice.text, /Synthetic Buyer asked for changes on "Synthetic lead intake automation"/); assert.match(changeNotice.text, /did not name the failed step/); assert.match(changeNotice.text, /must name the failed step/);
+  assert.match(changeNotice.text, /\u2068Synthetic Buyer\u2069 asked for changes on "\u2068Synthetic lead intake automation\u2069"/); assert.match(changeNotice.text, /did not name the failed step/); assert.match(changeNotice.text, /must name the failed step/);
   assert.ok(changeNotice.text.includes('https://prooftask.com/provider?delivery=' + projectA)); assert.ok(changeNotice.text.includes(job1.slice(-8))); assert.ok(changeNotice.text.includes(sub1.id));
   const delivered = deliveries.find(d => d.status === 200); assert.ok(delivered);
   // The same signed bytes again (duplicate delivery) verify but do not notify twice; changed bytes are refused.
@@ -319,7 +319,7 @@ try {
   // ---- Client accepts the revision ------------------------------------------------------------------------
   buyerReview(projectA, 'ACCEPT', 'The corrected alert names the failed step. Accepted.');
   const acceptNotice = await until(() => messages('CNOTIFY')[1], 'the acceptance webhook notification');
-  assert.match(acceptNotice.text, /Synthetic Buyer accepted the delivery for "Synthetic lead intake automation"/); assert.ok(acceptNotice.text.includes(job2.slice(-8))); assert.ok(acceptNotice.text.includes(sub2.id)); assert.ok(!acceptNotice.text.includes(sub1.id));
+  assert.match(acceptNotice.text, /\u2068Synthetic Buyer\u2069 accepted the delivery for "\u2068Synthetic lead intake automation\u2069"/); assert.ok(acceptNotice.text.includes(job2.slice(-8))); assert.ok(acceptNotice.text.includes(sub2.id)); assert.ok(!acceptNotice.text.includes(sub1.id));
   assert.match(acceptNotice.text, /Acceptance is not payment/);
   const statusNotice = await until(() => messages('CSTATUS').find(m => /accepted the delivery/.test(m.text)), 'the scheduled status notification');
   assert.ok(statusNotice.text.includes(job2.slice(-8))); assert.ok(statusNotice.text.includes(sub2.id));

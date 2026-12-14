@@ -1,25 +1,18 @@
 {
-	"compilerOptions": {
-		"strict": true,
-		"module": "commonjs",
-		"moduleResolution": "node",
-		"target": "es2019",
-		"lib": ["es2019", "es2020", "es2022.error"],
-		"removeComments": true,
-		"useUnknownInCatchVariables": false,
-		"forceConsistentCasingInFileNames": true,
-		"noImplicitAny": true,
-		"noImplicitReturns": true,
-		"noUnusedLocals": true,
-		"strictNullChecks": true,
-		"preserveConstEnums": true,
-		"esModuleInterop": true,
-		"resolveJsonModule": true,
-		"incremental": true,
-		"declaration": true,
-		"sourceMap": true,
-		"skipLibCheck": true,
-		"outDir": "./dist/"
-	},
-	"include": ["credentials/**/*", "nodes/**/*", "nodes/**/*.json", "package.json"]
+  // Type-checks the plain CommonJS sources (// @ts-check with JSDoc types); nothing is emitted.
+  // "n8n-workflow" resolves to the minimal local shim in types/. To check against the real
+  // n8n-workflow typings, install it as a dev dependency and remove the "paths" entry.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "ES2022",
+    "types": ["node"],
+    "typeRoots": ["./node_modules/@types"],
+    "paths": { "n8n-workflow": ["./types/n8n-workflow.d.ts"] }
+  },
+  "include": ["index.js", "credentials/**/*.js", "nodes/**/*.js"]
 }

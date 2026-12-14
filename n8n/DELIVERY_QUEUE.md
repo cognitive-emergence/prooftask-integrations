@@ -19,7 +19,7 @@ For the next steps, use the [complete delivery loop](DELIVERY_LOOP.md): delibera
 
 1. Download [delivery-queue-example.csv](delivery-queue-example.csv) and import it into a new Google Sheet. Keep its exact header names. All example data is fictional; replace the project and criterion IDs with your actual authorized ones.
 2. Import [the annotated workflow JSON](../channels/n8n-prepare-client-delivery.json) into n8n.
-3. In **Configuration**, set `spreadsheetId` (from the Google Sheets URL), numeric `sheetId` (the URL's `gid`, often `0`) and `slackChannelId` (for example, the actual `C…` ID of your authorized review channel).
+3. In **Configuration**, set `spreadsheetId` (from the Google Sheets URL), numeric `sheetId` (the URL's `gid`, often `0`) and `slackChannelId` (for example, the actual `C…` ID of your authorized review channel). Optionally set `locale` to the language of the Slack reminder: `en` (default), `zh-CN`, `ja`, `ko`, `ar`, `es` or `pt-BR`; IDs and links are the same in every language.
 4. Select the **same Google Sheets OAuth2 credential on every Google Sheets node**. The document and sheet IDs are expressions reading Configuration; leave those expressions in place.
 5. On **Read agreed project**, **Prepare saved delivery** and **Read saved job**, select an n8n Header Auth credential with name `Authorization` and value `Bearer <your scoped Agent token>`. Store the token only in Credentials.
 6. Select your Slack credential on **Notify responsible team**. Review which team members can access that channel; it receives task/job identifiers and project/queue links, never material contents. Link previews, automatic mentions and workflow links are disabled.

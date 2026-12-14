@@ -31,5 +31,8 @@ export function savedJobStatus(row, response, baseUrl) {
   const decision = value.appliesToSavedSubmission ? value.decisionForSavedSubmission : null;
   if (decision !== null && !['ACCEPT', 'REQUEST_CHANGES', 'REQUEST_EVIDENCE', 'REJECT'].includes(decision)) return fail('Unknown saved-submission decision. Review the current API contract before using this status.');
   return { ...output, review_state: current.state, review_decision: decision || '', review_accepted: accepted ? 'YES' : 'NO', review_next_action: next.nextAction, review_observed_at: current.observedAt, review_url: url,
-    review_note: 'Current readback for this saved job only. A buyer decision does not establish signing, record verification or payment.' };
+    // C-R3: an agreement ended by termination (for a milestone job, projectState) is said plainly, not left as a bare state.
+    review_note: current.state === 'TERMINATED' || value.projectState === 'TERMINATED'
+      ? 'The agreement ended by termination. This is not acceptance, and no further delivery can be sent under it. Open review_url for the recorded history and whether its result record is issued.'
+      : 'Current readback for this saved job only. A buyer decision does not establish signing, record verification or payment.' };
 }

@@ -1,52 +1,66 @@
 {
   "name": "n8n-nodes-prooftask",
-  "version": "0.1.1",
-  "description": "Find public delivery acceptance templates and read exact versions in n8n workflows and AI agents",
-  "license": "MIT",
-  "homepage": "https://prooftask.com/developers",
-  "keywords": [
-    "n8n-community-node-package"
-  ],
+  "version": "0.2.0",
+  "description": "ProofTask nodes for n8n: find public templates and read exact versions, prepare and send saved delivery jobs, read job, project and event records, and start workflows from signed project events.",
+  "license": "Apache-2.0",
   "author": {
-    "name": "Prooftask",
-    "email": "support@prooftask.com"
+    "name": "ProofTask"
+  },
+  "homepage": "https://prooftask.com/developers#connectors",
+  "bugs": {
+    "url": "https://prooftask.com/support"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cognitive-emergence/prooftask-integrations.git",
     "directory": "n8n-nodes-prooftask"
   },
-  "scripts": {
-    "build": "n8n-node build",
-    "build:watch": "tsc --watch",
-    "dev": "n8n-node dev",
-    "lint": "n8n-node lint",
-    "lint:fix": "n8n-node lint --fix",
-    "release": "n8n-node release",
-    "prepublishOnly": "n8n-node prerelease"
-  },
-  "files": [
-    "dist/nodes"
+  "keywords": [
+    "n8n-community-node-package",
+    "n8n",
+    "prooftask",
+    "webhooks",
+    "delivery",
+    "result-record"
   ],
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "credentials",
+    "nodes",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.15"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test ../tests/n8n-nodes-prooftask.test.mjs",
+    "release": "npm run typecheck && npm publish --provenance --access public",
+    "prepublishOnly": "npm run typecheck"
+  },
   "n8n": {
     "n8nNodesApiVersion": 1,
-    "strict": true,
-    "credentials": [],
+    "credentials": [
+      "credentials/ProofTaskApi.credentials.js"
+    ],
     "nodes": [
-      "dist/nodes/Prooftask/Prooftask.node.js"
+      "nodes/PublicTemplates/Prooftask.node.js",
+      "nodes/ProofTask/ProofTask.node.js",
+      "nodes/ProofTaskTrigger/ProofTaskTrigger.node.js"
     ]
-  },
-  "devDependencies": {
-    "@n8n/node-cli": "0.52.5",
-    "eslint": "9.32.0",
-    "prettier": "3.6.2",
-    "release-it": "^21.1.0",
-    "typescript": "5.9.2"
   },
   "peerDependencies": {
     "n8n-workflow": "*"
   },
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "typescript": "7.0.2"
+  },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "provenance": true
   }
 }

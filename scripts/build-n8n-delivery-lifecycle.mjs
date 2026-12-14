@@ -5,9 +5,13 @@ import { addSignedExport } from './n8n-signed-export.mjs';
 import { jobStatusWorkflow } from './build-n8n-job-status.mjs';
 import { apiUrl } from './n8n-base-url.mjs';
 
+// C-F4: the language of the Slack reminder (default en).
+export const LOCALES = ['en', 'zh-CN', 'ja', 'ko', 'ar', 'es', 'pt-BR'];
 export function validateConfiguration(value) {
   if (!['prepare', 'submit', 'sync'].includes(value.operation)) throw new Error('Choose prepare, submit or sync.');
   if (!/^https:\/\/[^\s/?#@]+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(String(value.baseUrl ?? '').trim().replace(/\/+$/, ''))) throw new Error('Set baseUrl to the ProofTask address, for example https://prooftask.com.');
+  // Embedded in a Code node, so the list is spelled out here (same as LOCALES).
+  if (value.locale !== undefined && value.locale !== '' && !['en', 'zh-CN', 'ja', 'ko', 'ar', 'es', 'pt-BR'].includes(value.locale)) throw new Error('Set locale to en, zh-CN, ja, ko, ar, es or pt-BR.');
   if (!/^[a-zA-Z0-9_-]{20,}$/.test(value.spreadsheetId) || value.spreadsheetId.startsWith('REPLACE') || !/^\d+$/.test(value.sheetId)) throw new Error('Set spreadsheetId and numeric sheetId.');
   if (value.operation === 'prepare' && !/^[CG][A-Z0-9]+$/.test(value.slackChannelId)) throw new Error('Set the authorized Slack channel ID.');
   if (value.operation === 'submit' && (value.submitConfirmed !== true || !/^[A-Za-z0-9:_-]{1,100}$/.test(value.reviewedTaskId) || !/^job_[a-f0-9]{64}$/.test(value.reviewedJobId) || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value.reviewedRequestId))) throw new Error('Review the frozen request and originals, then explicitly confirm the exact task, request and saved job.');
@@ -36,9 +40,9 @@ export function deliveryLifecycleWorkflow() {
   const add = (name, type, parameters, position, version = 2) => nodes.push({ id: 'pt-lifecycle-' + nodes.length, name, type: 'n8n-nodes-base.' + type, typeVersion: version, position, parameters });
   const edge = (from, to, output = 0) => { const main = (connections[from] ||= { main: [] }).main; (main[output] ||= []).push({ node: to, type: 'main', index: 0 }); };
   add('Run delivery lifecycle', 'manualTrigger', {}, [0, 0], 1);
-  const defaults = { operation: 'prepare', spreadsheetId: 'REPLACE_SPREADSHEET_ID', sheetId: '0', slackChannelId: 'REPLACE_SLACK_CHANNEL_ID', reviewedTaskId: '', reviewedJobId: '', reviewedRequestId: '', submitConfirmed: false, exportSignedRecord: false, baseUrl: 'https://prooftask.com' };
+  const defaults = { operation: 'prepare', spreadsheetId: 'REPLACE_SPREADSHEET_ID', sheetId: '0', slackChannelId: 'REPLACE_SLACK_CHANNEL_ID', reviewedTaskId: '', reviewedJobId: '', reviewedRequestId: '', submitConfirmed: false, exportSignedRecord: false, baseUrl: 'https://prooftask.com', locale: 'en' };
   add('Configuration', 'set', { assignments: { assignments: Object.entries(defaults).map(([name, value]) => ({ id: 'config-' + name, name, value, type: typeof value })) }, options: {} }, [220, 0], 3.4);
-  nodes.at(-1).notes = 'Choose operation: prepare, submit or sync. spreadsheetId is the document ID; sheetId is the numeric tab ID. slackChannelId identifies the internal review channel. For submit only, copy the reviewed task_id, job_id and request_id into reviewedTaskId, reviewedJobId and reviewedRequestId; set submitConfirmed=true after reviewing the frozen request and actual originals. Reset it after running. Enable exportSignedRecord only for a manual sync that should return issued records. Keep baseUrl at https://prooftask.com unless ProofTask gave you another address, for example a sandbox.';
+  nodes.at(-1).notes = 'Choose operation: prepare, submit or sync. spreadsheetId is the document ID; sheetId is the numeric tab ID. slackChannelId identifies the internal review channel. For submit only, copy the reviewed task_id, job_id and request_id into reviewedTaskId, reviewedJobId and reviewedRequestId; set submitConfirmed=true after reviewing the frozen request and actual originals. Reset it after running. Enable exportSignedRecord only for a manual sync that should return issued records. Keep baseUrl at https://prooftask.com unless ProofTask gave you another address, for example a sandbox. locale sets the language of the Slack reminder: en, zh-CN, ja, ko, ar, es or pt-BR.';
   nodes.at(-1).notesInFlow = true;
   add('Validate configuration', 'code', { jsCode: 'const validate=' + validateConfiguration.toString() + ';return [{json:validate($input.first().json)}];' }, [440, 0]);
   function condition(name, operation, position) {
