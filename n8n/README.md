@@ -5,9 +5,9 @@ Start with the [client sign-off form](CLIENT_SIGNOFF.md). Import [client-signoff
 | You are | Use | Guide |
 | --- | --- | --- |
 | A consultant or freelancer sending a few deliveries a month | The client sign-off form (22 nodes; 19 without the optional workflow export) | [CLIENT_SIGNOFF.md](CLIENT_SIGNOFF.md) |
-| A team tracking many deliveries in Google Sheets with an internal Slack review | The team queue, [workflow #21159 on n8n](https://n8n.io/workflows/21159/) (57 nodes) | [DELIVERY_LIFECYCLE.md](DELIVERY_LIFECYCLE.md) |
+| A team tracking many deliveries in Google Sheets with an internal Slack review | The team queue, [importable workflow #21159](delivery-lifecycle.json) | [DELIVERY_LIFECYCLE.md](DELIVERY_LIFECYCLE.md) |
 
-The team queue, [delivery-lifecycle.json](delivery-lifecycle.json), is unchanged. It prepares deliveries from Sheet rows, submits the version an operator reviewed and syncs the buyer’s decision back to the same rows. Choose it when several people share one queue and want every revision as a row.
+The team queue, [delivery-lifecycle.json](delivery-lifecycle.json), starts with a three-row demo and includes a read-only queue audit. It prepares deliveries from Sheet rows, submits the version an operator reviewed and syncs the buyer’s decision back to the same rows. Choose it when several people share one queue and want every revision as a row.
 
 These workflows use built-in n8n nodes and the existing ProofTask API. Import JSON using n8n's import-from-file action. The ProofTask address is set once per workflow: `baseUrl` in its **ProofTask settings** or **Configuration** node (default `https://prooftask.com`). Workflows that send Slack or email messages also have `locale` there (`en` by default; `zh-CN`, `ja`, `ko`, `ar`, `es`, `pt-BR`) for the language of those messages. The three building blocks prepare-job.json, send-job.json and events.json are byte-identical copies of the files the site publishes and use https://prooftask.com directly. All exports are inactive and contain no credentials or real delivery data.
 

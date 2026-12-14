@@ -2,7 +2,7 @@
 
 This is the team version: a shared Google Sheets queue with an internal Slack review. If you send a few deliveries a month yourself, start with the [client sign-off form](CLIENT_SIGNOFF.md) instead; it needs no Sheet and no hand-written materials.
 
-Open [workflow #21159 on n8n](https://n8n.io/workflows/21159/) or import [delivery-lifecycle.json](delivery-lifecycle.json). The same canvas prepares a delivery, submits the saved job after operator review and syncs the buyer’s decision to the original Google Sheets row.
+Import [delivery-lifecycle.json](delivery-lifecycle.json). The same canvas prepares a delivery, submits the saved job after operator review and syncs the buyer’s decision to the original Google Sheets row.
 
 [Replay a completed client sign-off](examples/client-signoff/README.md). A test buyer requested a correction for a duplicate ticket in revision 1, reran the same input on revision 2 and accepted it. The example includes both runnable workflows, the signed record and its offline verification instructions.
 
@@ -12,7 +12,21 @@ An automation consultant can track each client delivery revision in Google Sheet
 
 For a ready-to-run personal simulation environment, see [Local n8n lab](LOCAL_LAB.md). The lab uses fake credentials and does not require connecting your Google or Slack accounts.
 
-## Connect Google Sheets and Slack first
+## Try the three-row example
+
+Import the workflow and leave **Configuration → operation** on **demo**. Run it manually and inspect **Show fixes before sending**. The three fictional rows reproduce a common handover problem. Two deliveries need attention for different reasons.
+
+| Row | Expected result | What to do |
+| --- | --- | --- |
+| client-42-v1 | FORMAT_OK | Check the real originals and project permissions before preparing. |
+| client-43-v1 | FIX_INPUT | Supply an original HTTPS reference with matching file metadata. |
+| client-44-v1 | RECONCILE | Recover the original request and its ID together. Generating a new ID could duplicate a job after a timeout. |
+
+The demo branch does not call another service. To check a real queue, set **operation** to **audit**, enter the spreadsheet ID and numeric tab ID, and connect **Read queue without changing it** to Google Sheets. Only a read is performed. No reminders, cell updates or ProofTask requests run on that path. Keep the results inside the authorized team.
+
+Audit checks the format of up to 200 rows, including rows on hold. A duplicate or invalid task ID flags the entire queue with FIX_IDS_FIRST. A saved request can be retried with its existing ID. A saved job can resume internal review. An already notified job should go to sync. Inspect Slack history before retrying any uncertain notification. The audit cannot check file contents, current permissions or buyer decisions.
+
+## Connect the delivery services
 
 Reuse existing authorized credentials where available. Otherwise, choose the setup matching your n8n hosting below and review the requested permissions before authorizing. Store secrets only in n8n Credentials, never in the Sheet, workflow export or chat. The separate project-scoped ProofTask Header Auth setup remains in **Configure once**.
 

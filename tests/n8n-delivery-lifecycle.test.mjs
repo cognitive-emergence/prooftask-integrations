@@ -27,7 +27,7 @@ test('single manual entry routes exclusively and submits before fresh queue sync
   const configuration = flow.nodes.find(n => n.name === 'Configuration');
   assert.equal(configuration.type, 'n8n-nodes-base.set');
   const values = Object.fromEntries(configuration.parameters.assignments.assignments.map(a => [a.name, a.value]));
-  assert.equal(values.submitConfirmed, false); assert.equal(values.operation, 'prepare');
+  assert.equal(values.submitConfirmed, false); assert.equal(values.operation, 'demo');
   assert.equal(flow.connections['Prepare deliveries'].main[0][0].node, 'Prepare · Read delivery queue');
   assert.equal(flow.connections['Prepare deliveries'].main[1][0].node, 'Submit reviewed job');
   assert.equal(flow.connections['Submit reviewed job'].main[0][0].node, 'Read queue for explicit submission');
@@ -93,4 +93,23 @@ test('locale is one Configuration value (default en) that only the reminder read
   const reminder = get('Prepare · Build owner reminder').parameters.jsCode;
   const out = new Function('$input', '$', reminder)({ first: () => ({ json: { task_id: 'task-1', job_id: 'job_' + 'a'.repeat(64), human_url: '' } }) }, () => ({ first: () => ({ json: { spreadsheetId: 's', sheetId: '0', locale: 'ja' } }) }));
   assert.match(out[0].json.text, /^担当者のレビュー待ちの納品：task-1\n/);
+});
+
+test('demo and read-only audit isolate material, retry identity, duplicates and prior notifications',()=>{
+ const f=deliveryLifecycleWorkflow(), get=name=>f.nodes.find(n=>n.name===name);
+ const rows=new Function(get('Load three fictional deliveries').parameters.jsCode)();
+ const audit=items=>new Function('$input',get('Show fixes before sending').parameters.jsCode)({all:()=>items}).map(i=>i.json);
+ const results=audit(rows);
+ assert.deepEqual(results.map(r=>r.result),['FORMAT_OK','FIX_INPUT','RECONCILE']);
+ assert.ok(!JSON.stringify(results).includes('https://'));
+ assert.deepEqual(audit([rows[0],rows[0],rows[1]]).map(r=>r.queueIdentity),Array(3).fill('FIX_IDS_FIRST'));
+ assert.equal(audit([rows[0],rows[0]])[0].result,'DUPLICATE');
+ assert.equal(audit([{json:{task_id:' =1'}}])[0].result,'FIX_ID');
+ assert.equal(audit([{json:{...rows[0].json,notified_job_id:'old'}}])[0].result,'RECONCILE');
+ assert.throws(()=>audit(Array(201).fill(rows[0])));
+ assert.equal(get('Read queue without changing it').parameters.operation,'read');
+ assert.equal(f.connections['Show fixes before sending'],undefined);
+ assert.equal(f.connections['Try three examples'].main[0][0].node,'Load three fictional deliveries');
+ assert.equal(f.connections['Check the sheet only'].main[0][0].node,'Read queue without changing it');
+ assert.equal(f.connections['Check the sheet only'].main[1][0].node,'Prepare deliveries');
 });
