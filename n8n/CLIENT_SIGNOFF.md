@@ -6,7 +6,7 @@ This is the starting point for a consultant or freelancer who hands over a few d
 
 | Workflow | What it does | Needed |
 | --- | --- | --- |
-| [client-signoff.json](client-signoff.json) | The form: gather files, show the delivery, confirm, send, give you the client's review link | Yes |
+| [client-signoff.json](client-signoff.json) | The form: gather files, show the delivery, confirm, send, link you to the project | Yes |
 | [client-signoff-status.json](client-signoff-status.json) | Checks every 15 minutes and messages you when a client decided | Pick this one or the next |
 | [client-signoff-notify.json](client-signoff-notify.json) | Messages you the moment a client decides, through a signed webhook | Needs a public HTTPS n8n URL |
 
@@ -50,7 +50,7 @@ Every reference needs a file with a digest behind it. A link on its own, such as
 2. The next page has one section per criterion of your agreement, with its title, requirement and agreed evidence. For each one, write what shows it is done and add one to twenty files.
 3. n8n computes each file's size and SHA-256 from the uploaded bytes, stores the originals, and saves the delivery in ProofTask as a job. Nothing has been sent yet.
 4. The last page shows exactly that saved job: every statement, file name, size, digest and reference. Choose **Send job … to <client> for sign-off** to send it, or **Do not send**.
-5. The result page says **Sent** only after the workflow has read the project back and found this exact delivery. It gives you the client's review link.
+5. The result page says **Sent** only after the workflow has read the project back and found this exact delivery. It links to your project page in ProofTask, where you follow the client's review.
 
 ### Attach an n8n workflow export
 
@@ -58,7 +58,7 @@ To hand over a workflow that lives on the same n8n, fill the third field on the 
 
 ## What your client sees
 
-Your client opens the review link, signs in with their own account and sees the agreement, your summary and the materials for each criterion. They accept, ask for changes or more evidence, or reject. Each decision applies to the exact files you sent. ProofTask issues a signed record that either of you can verify offline.
+Your client opens the project in ProofTask, signs in with their own account and sees the agreement, your summary and the materials for each criterion. They accept, ask for changes or more evidence, or reject. Each decision applies to the exact files you sent. ProofTask issues a signed record that either of you can verify offline.
 
 Sending is not acceptance. A successful run, a notification or a passed deadline is not acceptance either. Only the client's explicit decision counts, and it is not a payment.
 
@@ -119,7 +119,7 @@ Some steps belong to a person: a personal signature on the agreement, accepting 
 
 ## How it was checked
 
-`node --test tests/n8n-client-signoff.test.mjs` covers the mappings, including ended agreements, result record status, every `locale` and the isolation of party-supplied text. `scripts/test-n8n-client-signoff-engine.mjs` runs the published workflows on a real n8n 2.39.8 server against an isolated ProofTask service with separate synthetic buyer and supplier identities, using the five required criteria of the business-automation template. It drives the real form pages and covers a first delivery, a request for changes with its notification, a revision through the same form, acceptance reported for that exact revision, repeated runs, a lost response, a lost request and both human-pause paths. The [recorded run](../evidence/n8n-client-signoff-engine-20261129.json) lists each step.
+`node --test tests/n8n-client-signoff.test.mjs` covers the mappings, including ended agreements, result record status, every `locale` and the isolation of party-supplied text. `scripts/test-n8n-client-signoff-engine.mjs` runs the published workflows on a real n8n 2.39.8 server against an isolated ProofTask service with separate synthetic buyer and supplier identities, using the six required criteria of the business-automation template. It drives the real form pages and covers a first delivery, a request for changes with its notification, a revision through the same form, acceptance reported for that exact revision, repeated runs, a lost response, a lost request and both human-pause paths. The [recorded run](../evidence/n8n-client-signoff-engine-20261129.json) lists each step.
 
 ```sh
 PROOFTASK_SOURCE_ROOT=/path/to/prooftask N8N_CLI=/path/to/n8n/bin/n8n \

@@ -127,7 +127,7 @@ Nothing here accepts, signs or pays for the client. If a person must act first, 
   note('Optional export', [840, -60], 660, 200, '## Optional: attach an n8n workflow\nExports the named workflow from your own instance without credential bindings.');
   note('Materials', [1500, 60], 1080, 500, '## 2. Files for each criterion\nUploads are hashed in n8n. Originals go to your Drive folder, or stay with you if the Drive node is deactivated.');
   note('Prepare and confirm', [2600, 60], 1080, 360, '## 3. Save, show, confirm\nThe request is frozen with one identity, saved as a job, and shown to you. Sending needs your explicit choice of that job.');
-  note('Send and verify', [3700, -40], 880, 520, '## 4. Send and read back\nThe saved job is submitted once. The result page reports "sent" only when the project itself shows this delivery, and gives you the client\'s review link.');
+  note('Send and verify', [3700, -40], 880, 520, '## 4. Send and read back\nThe saved job is submitted once. The result page reports "sent" only when the project itself shows this delivery, and links to the project page where you follow the client\'s review.');
   return { name: 'Send client deliveries for sign-off with ProofTask forms and Google Drive', nodes, connections, active: false, settings, pinData: {}, tags: [] };
 }
 

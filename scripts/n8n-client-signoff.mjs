@@ -201,7 +201,7 @@ export function signoffResult(plan, reviewed, decision, submit, readback) {
     const next = view.nextAction || {};
     const url = next.responsibleParty === 'BUYER' && link(next.humanUrl) || link(view.humanUrl) || plan.projectUrl;
     return page({ status: 'SENT', title: 'Sent to ' + plan.clientName + ' for sign-off', sent: true, url, jobId: reviewed.jobId, submissionId: t.submission.id,
-      message: 'ProofTask recorded this delivery' + (submit.statusCode === 200 ? '' : ' (confirmed by reading the project back after an uncertain response)') + '. The client reviews it at the link below, signed in with their own account. '
+      message: 'ProofTask recorded this delivery' + (submit.statusCode === 200 ? '' : ' (confirmed by reading the project back after an uncertain response)') + '. The client reviews it in ProofTask, signed in with their own account. The link below opens this project for you. '
         + 'Sending is not acceptance: only the client\'s explicit decision counts.' });
   }
   const body = submit.body;
