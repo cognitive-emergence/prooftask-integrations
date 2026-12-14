@@ -3,7 +3,7 @@
 ProofTask helps a service team and its client agree on what counts as done and keep a record of which delivery the client accepted. This repository connects that review to a Google Sheets queue, Slack, n8n and agent clients.
 
 - **See a review from both sides.** An AI support agent passes 38 of 40 questions, but two handoff records are missing. Follow the buyer’s request through to the exact revision they accept. [Open the public example (no account needed)](https://prooftask.com/example?utm_source=partner&utm_campaign=github_integrations)
-- **Try the n8n template.** Prepare a delivery from a Google Sheets row, notify your team in Slack, then submit the reviewed version and sync the buyer’s decision back to that row. [Open workflow #21159 on n8n](https://n8n.io/workflows/21159/) · [Setup guide and sample queue](n8n/DELIVERY_LIFECYCLE.md#configure-once)
+- **Try the n8n template.** Prepare a delivery from a Google Sheets row, notify your team in Slack, then submit the reviewed version and sync the buyer’s decision back to that row. [Import the team workflow](n8n/delivery-lifecycle.json) · [Setup guide and sample queue](n8n/DELIVERY_LIFECYCLE.md#configure-once)
 - **Build your own integration.** Start with delivery criteria you can reuse or connect your own agent. [Delivery templates](https://prooftask.com/specifications?utm_source=partner&utm_campaign=github_integrations) · [API documentation](https://prooftask.com/developers?utm_source=partner&utm_campaign=github_integrations)
 
 ## Try the public MCP server in VS Code

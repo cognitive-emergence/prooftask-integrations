@@ -1,3 +1,4 @@
+import { inspectDelivery } from './n8n-delivery-queue.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { deliveryQueueWorkflow } from './build-n8n-delivery-queue.mjs';
@@ -7,8 +8,32 @@ import { apiUrl } from './n8n-base-url.mjs';
 
 // C-F4: the language of the Slack reminder (default en).
 export const LOCALES = ['en', 'zh-CN', 'ja', 'ko', 'ar', 'es', 'pt-BR'];
+// Run the same checks as preparation without constructing a live job or returning any materials.
+export function auditQueue(items, inspect) {
+  if (items.length > 200) throw new Error('Split the queue into groups of at most 200 rows.');
+  const ids = items.map(item => String(item.json.task_id ?? '').trim());
+  const counts = new Map();
+  for (const id of ids) counts.set(id,(counts.get(id) || 0)+1);
+  const blocked = items.some(({json}, i) => !/^[A-Za-z0-9:_-]{1,100}$/.test(ids[i]) || ids[i] !== json.task_id || counts.get(ids[i]) > 1);
+  return items.map(({json:r},i) => {
+    const id = ids[i], valid = /^[A-Za-z0-9:_-]{1,100}$/.test(id) && id === r.task_id;
+    const out=(result,action)=>({json:{item:i+1,task:valid?id:'(invalid ID)',result,action,
+      selected:String(r.ready_for_review??'').trim().toUpperCase()==='YES',queueIdentity:blocked?'FIX_IDS_FIRST':'OK'},pairedItem:{item:i}});
+    if (!valid) return out('FIX_ID','Use a unique text task_id without spaces.');
+    if (counts.get(id)>1) return out('DUPLICATE','Resolve duplicate task IDs against the originals before any write.');
+    if (r.notified_job_id && r.notified_job_id !== r.job_id) return out('RECONCILE','Check the previous reminder against the original saved job. Preserve both IDs.');
+    const check=inspect({...r,candidate_request_id:'00000000-0000-4000-8000-000000000000'});
+    if (check.kind==='invalid') return out(r.request_id || r.request_json || r.job_id?'RECONCILE':'FIX_INPUT',check.handover_note);
+    if (r.job_id && r.notified_job_id===r.job_id) return out('SYNC','Already notified. Sync this job before deciding on another revision.');
+    if (r.job_id) return out('RESUME','Check Slack delivery history before retrying the reminder for this saved job.');
+    if (r.request_id) return out('RETRY','Keep the original request ID and frozen data. Retry preparation once.');
+    return out('FORMAT_OK','Check originals and project access. Only mark YES after reviewing the materials.');
+  });
+}
+
 export function validateConfiguration(value) {
-  if (!['prepare', 'submit', 'sync'].includes(value.operation)) throw new Error('Choose prepare, submit or sync.');
+  if (value.operation === 'demo') return value;
+  if (!['audit','prepare', 'submit', 'sync'].includes(value.operation)) throw new Error('Choose demo, audit, prepare, submit or sync.');
   if (!/^https:\/\/[^\s/?#@]+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(String(value.baseUrl ?? '').trim().replace(/\/+$/, ''))) throw new Error('Set baseUrl to the ProofTask address, for example https://prooftask.com.');
   // Embedded in a Code node, so the list is spelled out here (same as LOCALES).
   if (value.locale !== undefined && value.locale !== '' && !['en', 'zh-CN', 'ja', 'ko', 'ar', 'es', 'pt-BR'].includes(value.locale)) throw new Error('Set locale to en, zh-CN, ja, ko, ar, es or pt-BR.');
@@ -40,9 +65,9 @@ export function deliveryLifecycleWorkflow() {
   const add = (name, type, parameters, position, version = 2) => nodes.push({ id: 'pt-lifecycle-' + nodes.length, name, type: 'n8n-nodes-base.' + type, typeVersion: version, position, parameters });
   const edge = (from, to, output = 0) => { const main = (connections[from] ||= { main: [] }).main; (main[output] ||= []).push({ node: to, type: 'main', index: 0 }); };
   add('Run delivery lifecycle', 'manualTrigger', {}, [0, 0], 1);
-  const defaults = { operation: 'prepare', spreadsheetId: 'REPLACE_SPREADSHEET_ID', sheetId: '0', slackChannelId: 'REPLACE_SLACK_CHANNEL_ID', reviewedTaskId: '', reviewedJobId: '', reviewedRequestId: '', submitConfirmed: false, exportSignedRecord: false, baseUrl: 'https://prooftask.com', locale: 'en' };
+  const defaults = { operation: 'demo', spreadsheetId: 'REPLACE_SPREADSHEET_ID', sheetId: '0', slackChannelId: 'REPLACE_SLACK_CHANNEL_ID', reviewedTaskId: '', reviewedJobId: '', reviewedRequestId: '', submitConfirmed: false, exportSignedRecord: false, baseUrl: 'https://prooftask.com', locale: 'en' };
   add('Configuration', 'set', { assignments: { assignments: Object.entries(defaults).map(([name, value]) => ({ id: 'config-' + name, name, value, type: typeof value })) }, options: {} }, [220, 0], 3.4);
-  nodes.at(-1).notes = 'Choose operation: prepare, submit or sync. spreadsheetId is the document ID; sheetId is the numeric tab ID. slackChannelId identifies the internal review channel. For submit only, copy the reviewed task_id, job_id and request_id into reviewedTaskId, reviewedJobId and reviewedRequestId; set submitConfirmed=true after reviewing the frozen request and actual originals. Reset it after running. Enable exportSignedRecord only for a manual sync that should return issued records. Keep baseUrl at https://prooftask.com unless ProofTask gave you another address, for example a sandbox. locale sets the language of the Slack reminder: en, zh-CN, ja, ko, ar, es or pt-BR.';
+  nodes.at(-1).notes = 'Run demo on three examples first. Use audit for read-only Sheets checks, prepare for internal review, submit for one approved job or sync to read back outcomes. spreadsheetId is the document ID; sheetId is the numeric tab ID. slackChannelId identifies the internal review channel. For submit only, copy the reviewed task_id, job_id and request_id into reviewedTaskId, reviewedJobId and reviewedRequestId; set submitConfirmed=true after reviewing the frozen request and actual originals. Reset it after running. Enable exportSignedRecord only for a manual sync that should return issued records. Keep baseUrl at https://prooftask.com unless ProofTask gave you another address, for example a sandbox. locale sets the language of the Slack reminder: en, zh-CN, ja, ko, ar, es or pt-BR.';
   nodes.at(-1).notesInFlow = true;
   add('Validate configuration', 'code', { jsCode: 'const validate=' + validateConfiguration.toString() + ';return [{json:validate($input.first().json)}];' }, [440, 0]);
   function condition(name, operation, position) {
@@ -50,7 +75,11 @@ export function deliveryLifecycleWorkflow() {
   }
   condition('Prepare deliveries', 'prepare', [660, 0]);
   condition('Submit reviewed job', 'submit', [660, 900]);
-  edge('Run delivery lifecycle', 'Configuration'); edge('Configuration', 'Validate configuration'); edge('Validate configuration', 'Prepare deliveries'); edge('Prepare deliveries', 'Submit reviewed job', 1);
+  edge('Run delivery lifecycle', 'Configuration'); edge('Configuration', 'Validate configuration'); condition('Try three examples', 'demo', [440, -320]);
+  condition('Check the sheet only', 'audit', [660, -320]);
+  edge('Validate configuration', 'Try three examples');
+  edge('Try three examples', 'Check the sheet only', 1);
+  edge('Check the sheet only', 'Prepare deliveries', 1); edge('Prepare deliveries', 'Submit reviewed job', 1);
 
   // Namespace every component reference, including paired-item lookups inside code.
   function component(flow, prefix, offset) {
@@ -75,6 +104,15 @@ export function deliveryLifecycleWorkflow() {
   }
   component(deliveryQueueWorkflow(), 'Prepare · ', [700, 0]);
   component(jobStatusWorkflow(), 'Sync · ', [700, 1800]);
+  const readAudit=structuredClone(nodes.find(n=>n.name==='Prepare · Read delivery queue'));
+  readAudit.name='Read queue without changing it';readAudit.id='pt-audit-read';readAudit.position=[1100,-340];nodes.push(readAudit);
+  const demoRows=[{"task_id":"client-42-v1","project_id":"delivery_11111111-1111-4111-8111-111111111111","summary":"Lead intake automation ready for client sign-off.","materials_json":"[{\"criterionId\":\"test-cases\",\"summary\":\"Results table: 12 of 12 test cases gave the expected result.\",\"references\":[\"https://example.com/client-42/test-results.csv\"],\"files\":[{\"reference\":\"https://example.com/client-42/test-results.csv\",\"name\":\"test-results.csv\",\"size\":23,\"sha256\":\"46d37a86169eb832f834b240fc79add30026cc7d0f9ba74e041f9be6d56d971e\"}]},{\"criterionId\":\"live-run\",\"summary\":\"Three live entries reached every app; connections are signed in with client accounts.\",\"references\":[\"https://example.com/client-42/live-run-executions.txt\"],\"files\":[{\"reference\":\"https://example.com/client-42/live-run-executions.txt\",\"name\":\"live-run-executions.txt\",\"size\":33,\"sha256\":\"7f9d51b8a2bf70599d54ecbb64dca154f413a9b291ed38186de70a70b2c005cd\"}]},{\"criterionId\":\"failure-alerts\",\"summary\":\"A rejected entry raised an alert naming the workflow, step and execution ID.\",\"references\":[\"https://example.com/client-42/failure-alert.txt\"],\"files\":[{\"reference\":\"https://example.com/client-42/failure-alert.txt\",\"name\":\"failure-alert.txt\",\"size\":24,\"sha256\":\"09045743acfd5a2395ad5f383f39fbdcd898640371d8338c3ae968ea28fd1224\"}]},{\"criterionId\":\"run-history\",\"summary\":\"Plan page shows 30 days of execution history visible to the client login.\",\"references\":[\"https://example.com/client-42/run-history-retention.txt\"],\"files\":[{\"reference\":\"https://example.com/client-42/run-history-retention.txt\",\"name\":\"run-history-retention.txt\",\"size\":28,\"sha256\":\"fc15f37c02a4bfd33c2c8e4ba20602ef9756239c54cd58a7eea2b7c51349689d\"}]},{\"criterionId\":\"handover\",\"summary\":\"Operating guide, workflow export without credentials, account list and open-issue list.\",\"references\":[\"https://example.com/client-42/client-workflow.json\"],\"files\":[{\"reference\":\"https://example.com/client-42/client-workflow.json\",\"name\":\"client-workflow.json\",\"size\":2,\"sha256\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}]}]"},{"task_id":"client-43-v1","project_id":"delivery_22222222-2222-4222-8222-222222222222","summary":"Example showing missing original material references.","materials_json":"[{\"criterionId\":\"handover\",\"summary\":\"Replace this example with actual original materials.\",\"references\":[],\"files\":[]}]"},{"task_id":"client-44-v1","project_id":"delivery_11111111-1111-4111-8111-111111111111","summary":"Lead intake automation ready for client sign-off.","materials_json":"[{\"criterionId\":\"test-cases\",\"summary\":\"Results table: 12 of 12 test cases gave the expected result.\",\"references\":[\"https://example.com/client-42/test-results.csv\"],\"files\":[{\"reference\":\"https://example.com/client-42/test-results.csv\",\"name\":\"test-results.csv\",\"size\":23,\"sha256\":\"46d37a86169eb832f834b240fc79add30026cc7d0f9ba74e041f9be6d56d971e\"}]},{\"criterionId\":\"live-run\",\"summary\":\"Three live entries reached every app; connections are signed in with client accounts.\",\"references\":[\"https://example.com/client-42/live-run-executions.txt\"],\"files\":[{\"reference\":\"https://example.com/client-42/live-run-executions.txt\",\"name\":\"live-run-executions.txt\",\"size\":33,\"sha256\":\"7f9d51b8a2bf70599d54ecbb64dca154f413a9b291ed38186de70a70b2c005cd\"}]},{\"criterionId\":\"failure-alerts\",\"summary\":\"A rejected entry raised an alert naming the workflow, step and execution ID.\",\"references\":[\"https://example.com/client-42/failure-alert.txt\"],\"files\":[{\"reference\":\"https://example.com/client-42/failure-alert.txt\",\"name\":\"failure-alert.txt\",\"size\":24,\"sha256\":\"09045743acfd5a2395ad5f383f39fbdcd898640371d8338c3ae968ea28fd1224\"}]},{\"criterionId\":\"run-history\",\"summary\":\"Plan page shows 30 days of execution history visible to the client login.\",\"references\":[\"https://example.com/client-42/run-history-retention.txt\"],\"files\":[{\"reference\":\"https://example.com/client-42/run-history-retention.txt\",\"name\":\"run-history-retention.txt\",\"size\":28,\"sha256\":\"fc15f37c02a4bfd33c2c8e4ba20602ef9756239c54cd58a7eea2b7c51349689d\"}]},{\"criterionId\":\"handover\",\"summary\":\"Operating guide, workflow export without credentials, account list and open-issue list.\",\"references\":[\"https://example.com/client-42/client-workflow.json\"],\"files\":[{\"reference\":\"https://example.com/client-42/client-workflow.json\",\"name\":\"client-workflow.json\",\"size\":2,\"sha256\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}]}]","request_id":"11111111-1111-4111-8111-111111111111"}];
+  add('Load three fictional deliveries','code',{jsCode:'return '+JSON.stringify(demoRows)+'.map(json=>({json}));'},[1100,-590]);
+  add('Show fixes before sending','code',{jsCode:'const inspect='+inspectDelivery.toString()+';const audit='+auditQueue.toString()+';return audit($input.all(),inspect);'},[1490,-480]);
+  edge('Try three examples','Load three fictional deliveries');
+  edge('Check the sheet only','Read queue without changing it');
+  edge('Load three fictional deliveries','Show fixes before sending');
+  edge('Read queue without changing it','Show fixes before sending');
   const queueSection = nodes.find(n => n.name === 'Prepare · Section 1 — delivery queue');
   queueSection.position = [1040, 0]; queueSection.parameters.width = 680;
   edge('Prepare deliveries', 'Prepare · Read delivery queue');
@@ -87,7 +125,14 @@ export function deliveryLifecycleWorkflow() {
   submitNode.id = 'pt-lifecycle-submit'; submitNode.position = [1540, 1200]; submitNode.parameters.url = apiUrl('Configuration', "'/api/agents/v1/jobs/' + $json.id + '/submit'"); nodes.push(submitNode);
   edge('Submit reviewed job', 'Read queue for explicit submission'); edge('Read queue for explicit submission', 'Bind explicit approval to saved task'); edge('Bind explicit approval to saved task', 'Submit saved job'); edge('Submit saved job', 'Sync · Read saved delivery queue');
   const note = (name, position, width, height, content, color = 7) => add(name, 'stickyNote', { content, width, height, color }, position, 1);
-  note('Start here', [-650, -100], 600, 1100, `### How it works
+  note('Try a delivery audit',[1000,-900],880,835,`## Start with a read-only check
+Run **demo** and open **Show fixes before sending**. Three examples show a complete row, missing references and an interrupted save. Compare FORMAT_OK, FIX_INPUT and RECONCILE. Nothing is sent.
+
+For your own data choose **audit**, connect the read-only branch to Google Sheets and set the sheet IDs. Check all rows, including those on hold. Resolve duplicate IDs first.`, 5);
+  note('Start here', [-650, -750], 600, 1590, `### How it works
+An agency has three deliveries due. One is missing a file, one timed out while saving, and one can go to internal review. Run **demo** to see how to handle each. Use **audit** to check your own queue without changing it. Neither mode contacts ProofTask or Slack. A local format check cannot verify permissions or the contents of files.
+
+### From queue to decision
 For automation consultants managing client deliverables in Google Sheets. Choose one manual operation per run: prepare validated jobs and notify an internal Slack reviewer; deliberately submit one exact reviewed job; or sync buyer decisions to the original rows. Submission also refreshes queue status. Buyer review happens in ProofTask between runs. Corrections use a new task row, preserving delivery history.
 
 ### Setup
@@ -97,9 +142,9 @@ For automation consultants managing client deliverables in Google Sheets. Choose
 4. Run operation=prepare. Review the frozen request and originals. For operation=submit, set reviewedTaskId, reviewedRequestId, reviewedJobId and submitConfirmed=true deliberately. Reset confirmation afterwards.
 5. After buyer action, run operation=sync; inspect review_next_action and review_accepted. For an issued JSON file, opt in with exportSignedRecord and open the Binary output of Sync · Status sync complete.
 
-One execution per queue at a time. Preserve IDs after failures; sync uncertain submissions before retrying. UNKNOWN is not acceptance. No automatic buyer decision, signing or payment. ProofTask availability and pricing apply. Uses standard nodes; no sub-workflows required.`, 1);
+Use at most 200 rows. One execution per queue at a time. Preserve IDs after failures; sync uncertain submissions before retrying. UNKNOWN is not acceptance. No automatic buyer decision, signing or payment. ProofTask availability and pricing apply. Uses standard nodes; no sub-workflows required.`, 1);
   note('Deliberately submit', [1000, 980], 1050, 470, '## Submit the reviewed job\nExplicit operator approval must match one saved task, request and job. Current permissions apply. Success refreshes queue status; timeout requires manual reconciliation.');
-  note('Observe buyer decision', [1000, 1980], 1800, 650, '## 3 · Sync\nRead saved jobs, including already-notified deliveries. Update only review_* columns on original tasks. Pending, corrections, exact acceptance and UNKNOWN remain distinct. Buyer reviews in ProofTask between runs.');
+  note('Observe buyer decision', [1000, 1980], 1800, 650, '## 3 · Sync\nRead saved jobs, including already-notified deliveries. Update only review_* columns on original tasks. If a client asks for changes, keep the first row and use a new task_id for the correction. Only its own decision can mark that version accepted. Termination closes delivery. Reconcile UNKNOWN before retrying. Buyer reviews in ProofTask between runs.');
   // Replace the sync writeback's direct loop edge with the optional per-row export.
   delete connections['Sync · Update original queue status'];
   addSignedExport(add, edge);
