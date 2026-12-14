@@ -94,11 +94,28 @@ export function assessJob(row, response, mode, now) {
     handover_note: 'Saved for authorized human review. Submission and buyer acceptance remain separate.', notify: row.notified_job_id !== value.id };
 }
 
+/** The internal Slack reminder. config.locale (en, zh-CN, ja, ko, ar, es, pt-BR; anything else is en) sets its language; IDs and links do not change. */
 export function notificationText(result, config) {
-  return ['Delivery ready for owner review: ' + result.task_id, 'Saved ProofTask job: ' + result.job_id,
-    result.human_url ? 'Authorized project: ' + result.human_url : 'Open the corresponding authorized project in ProofTask.',
-    'Queue: https://docs.google.com/spreadsheets/d/' + config.spreadsheetId + '/edit#gid=' + config.sheetId,
-    'PREPARED only. Review the exact saved materials before a separate deliberate submission. Buyer acceptance and payment have not been recorded.'].join('\n');
+  const T = {
+    en: ['Delivery ready for owner review: {task}', 'Saved ProofTask job: {job}', 'Authorized project: {url}', 'Open the corresponding authorized project in ProofTask.', 'Queue: {url}',
+      'PREPARED only. Review the exact saved materials before a separate deliberate submission. Buyer acceptance and payment have not been recorded.'],
+    'zh-CN': ['交付等待负责人审阅：{task}', '已保存的 ProofTask 作业：{job}', '已授权的项目：{url}', '请在 ProofTask 中打开对应的已授权项目。', '队列：{url}',
+      '仅为已准备（PREPARED）。请先核对保存的材料，再单独、明确地提交。买方验收和付款均未记录。'],
+    ja: ['担当者のレビュー待ちの納品：{task}', '保存済みの ProofTask ジョブ：{job}', '権限のあるプロジェクト：{url}', 'ProofTask で該当する権限のあるプロジェクトを開いてください。', 'キュー：{url}',
+      '準備済み（PREPARED）のみです。保存された資料をそのまま確認してから、別途、意図して提出してください。買い手の検収と支払いは記録されていません。'],
+    ko: ['담당자 검토를 기다리는 납품: {task}', '저장된 ProofTask 작업: {job}', '권한이 있는 프로젝트: {url}', 'ProofTask에서 해당 권한이 있는 프로젝트를 여세요.', '대기열: {url}',
+      '준비됨(PREPARED) 상태일 뿐입니다. 저장된 자료를 그대로 검토한 뒤 별도로 의도적으로 제출하세요. 구매자 검수와 결제는 기록되지 않았습니다.'],
+    ar: ['تسليم بانتظار مراجعة المسؤول: {task}', 'مهمة ProofTask المحفوظة: {job}', 'المشروع المخوّل: {url}', 'افتح المشروع المخوّل المقابل في ProofTask.', 'قائمة الانتظار: {url}',
+      'مُعدّ فقط (PREPARED). راجع المواد المحفوظة كما هي قبل إرسال منفصل ومقصود. لم يُسجَّل قبول المشتري ولا الدفع.'],
+    es: ['Entrega pendiente de revisión del responsable: {task}', 'Trabajo guardado de ProofTask: {job}', 'Proyecto autorizado: {url}', 'Abra el proyecto autorizado correspondiente en ProofTask.', 'Cola: {url}',
+      'Solo preparado (PREPARED). Revise los materiales guardados exactos antes de un envío aparte y deliberado. No se han registrado la aceptación del comprador ni el pago.'],
+    'pt-BR': ['Entrega aguardando revisão do responsável: {task}', 'Trabalho salvo do ProofTask: {job}', 'Projeto autorizado: {url}', 'Abra o projeto autorizado correspondente no ProofTask.', 'Fila: {url}',
+      'Apenas preparado (PREPARED). Revise os materiais salvos exatos antes de um envio separado e deliberado. O aceite do comprador e o pagamento não foram registrados.']
+  };
+  const wanted = String(config?.locale ?? '').trim().replace(/_/g, '-').toLowerCase(), S = T[Object.keys(T).find(k => k.toLowerCase() === wanted) || 'en'];
+  const fmt = (template, values) => template.replace(/\{(\w+)\}/g, (_, k) => String(values[k] ?? ''));
+  return [fmt(S[0], { task: result.task_id }), fmt(S[1], { job: result.job_id }), result.human_url ? fmt(S[2], { url: result.human_url }) : S[3],
+    fmt(S[4], { url: 'https://docs.google.com/spreadsheets/d/' + config.spreadsheetId + '/edit#gid=' + config.sheetId }), S[5]].join('\n');
 }
 
 // n8n Slack V2 renames the vendor's ts field to message_timestamp.

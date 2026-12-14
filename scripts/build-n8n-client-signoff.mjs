@@ -10,6 +10,10 @@ export const BASE_URL_EXPRESSION = baseUrlExpression(SETTINGS);
 const API = "' + " + BASE_URL_EXPRESSION + " + '/api/agents/v1";
 const BASE_URL_NOTE = 'The ProofTask address used by every request and link in this workflow. Keep https://prooftask.com unless ProofTask gave you another address, for example a sandbox.';
 const baseUrlAssignment = { id: 'base-url', name: 'baseUrl', value: 'https://prooftask.com', type: 'string' };
+// C-F4: the language of the Slack and email notices. Default en; see LOCALES.
+export const LOCALES = ['en', 'zh-CN', 'ja', 'ko', 'ar', 'es', 'pt-BR'];
+const localeAssignment = { id: 'locale', name: 'locale', value: 'en', type: 'string' };
+const LOCALE_NOTE = ' locale sets the language of the notices: ' + LOCALES.join(', ') + ' (default en; anything else is en). Statuses, IDs and links do not change.';
 const GUIDE = 'https://github.com/cognitive-emergence/prooftask-integrations/blob/main/n8n/CLIENT_SIGNOFF.md';
 const settings = { executionOrder: 'v1', saveDataSuccessExecution: 'none', saveDataErrorExecution: 'none', saveManualExecutions: false };
 const HEADER_AUTH_NOTE = 'Select your Header Auth credential: Name = Authorization, Value = Bearer <your project-scoped ProofTask token>.';
@@ -123,12 +127,12 @@ Nothing here accepts, signs or pays for the client. If a person must act first, 
   note('Optional export', [840, -60], 660, 200, '## Optional: attach an n8n workflow\nExports the named workflow from your own instance without credential bindings.');
   note('Materials', [1500, 60], 1080, 500, '## 2. Files for each criterion\nUploads are hashed in n8n. Originals go to your Drive folder, or stay with you if the Drive node is deactivated.');
   note('Prepare and confirm', [2600, 60], 1080, 360, '## 3. Save, show, confirm\nThe request is frozen with one identity, saved as a job, and shown to you. Sending needs your explicit choice of that job.');
-  note('Send and verify', [3700, -40], 880, 520, '## 4. Send and read back\nThe saved job is submitted once. The result page reports "sent" only when the project itself shows this delivery, and gives you the client\'s review link.');
+  note('Send and verify', [3700, -40], 880, 520, '## 4. Send and read back\nThe saved job is submitted once. The result page reports "sent" only when the project itself shows this delivery, and links to the project page where you follow the client\'s review.');
   return { name: 'Send client deliveries for sign-off with ProofTask forms and Google Drive', nodes, connections, active: false, settings, pinData: {}, tags: [] };
 }
 
 const noticeCode = (jobs, project, projectId) => 'const notice=' + decisionNotice.toString() + ';\nconst fresh=' + newNotices.toString() + ';\n'
-  + 'const notices=' + jobs + '.map((item,i)=>notice(' + projectId + ',item.json,' + project + '[i]?' + project + '[i].json:null,$(\'' + SETTINGS + '\').first().json.baseUrl));\n'
+  + 'const notices=' + jobs + '.map((item,i)=>notice(' + projectId + ',item.json,' + project + '[i]?' + project + '[i].json:null,$(\'' + SETTINGS + '\').first().json.baseUrl,$(\'' + SETTINGS + '\').first().json.locale));\n'
   + "return fresh(notices,$getWorkflowStaticData('global')).map(json=>({json}));";
 
 export function clientSignoffNotifyWorkflow() {
@@ -138,9 +142,9 @@ export function clientSignoffNotifyWorkflow() {
   add('Exact signed bytes', 'code', 2, [220, 300], { jsCode: "const hook=$input.first();const raw=await this.helpers.getBinaryDataBuffer(0,'data');\nif(raw.length>8192)throw new Error('EVENT_TOO_LARGE');\n"
     + "const sent=hook.json.headers['prooftask-subscription-id'];\n"
     + "return [{json:{sentSubscriptionId:typeof sent==='string'&&/^wh_[a-f0-9-]{36}$/.test(sent)?sent:'',rawBody:raw.toString('utf8'),timestamp:hook.json.headers['prooftask-timestamp'],signature:hook.json.headers['prooftask-signature']}}];" });
-  add(SETTINGS, 'set', 3.4, [440, 300], { assignments: { assignments: [baseUrlAssignment,
+  add(SETTINGS, 'set', 3.4, [440, 300], { assignments: { assignments: [baseUrlAssignment, localeAssignment,
     { id: 'subscription', name: 'subscriptionId', value: "={{ $json.sentSubscriptionId || 'REPLACE_SUBSCRIPTION_ID' }}", type: 'string' }] }, includeOtherFields: true, options: {} },
-    { notes: BASE_URL_NOTE + ' The subscription ID arrives with each event; only if a proxy removes the prooftask-subscription-id header, replace REPLACE_SUBSCRIPTION_ID with the wh_… ID.', notesInFlow: true });
+    { notes: BASE_URL_NOTE + LOCALE_NOTE + ' The subscription ID arrives with each event; only if a proxy removes the prooftask-subscription-id header, replace REPLACE_SUBSCRIPTION_ID with the wh_… ID.', notesInFlow: true });
   add('Verify event', 'httpRequest', 4.2, [660, 300], { ...http('POST', "={{ '" + API + "/webhooks/' + encodeURIComponent($json.subscriptionId) + '/verify' }}", '={{ JSON.stringify({rawBody:$json.rawBody,timestamp:$json.timestamp,signature:$json.signature}) }}'),
     options: { timeout: 20000, allowUnauthorizedCerts: false, redirect: { redirect: { followRedirects: false, maxRedirects: 0 } }, response: { response: { responseFormat: 'json', neverError: false } } } },
     { notes: HEADER_AUTH_NOTE + ' Use the token that created the subscription. A forged, changed, expired or test event fails here and nothing is notified.', notesInFlow: true });
@@ -158,13 +162,14 @@ export function clientSignoffNotifyWorkflow() {
   edge('Read client comments', 'Acknowledge verified event'); edge('Acknowledge verified event', 'Decision notice'); edge('Decision notice', 'Tell me in Slack'); edge('Decision notice', 'Tell me by email');
   note('Start here', [-660, 40], 600, 640, `## Tell me when the client decides
 
-Companion to **Send client deliveries for sign-off**. When the client accepts, asks for changes or rejects, ProofTask calls this webhook. The workflow verifies the signed event, reads the saved delivery and the client's comments, and messages you.
+Companion to **Send client deliveries for sign-off**. When the client accepts, asks for changes or rejects, when the agreement ends by termination, or when the result record is issued, ProofTask calls this webhook. The workflow verifies the signed event, reads the saved delivery, the client's comments and the result record status, and messages you.
 
 ### Setup
 1. Select the same **Header Auth** credential on the three HTTP Request nodes.
 2. Publish the workflow and copy the webhook's Production URL (public HTTPS).
-3. Create a ProofTask webhook subscription for your project with that URL. Nothing to paste: each event carries its subscription ID.
+3. Create a ProofTask webhook subscription for your project with that URL, including record.issued and result.state_changed. Nothing to paste: each event carries its subscription ID.
 4. Select your Slack credential and channel, or activate the email node.
+5. Optional: set locale on **ProofTask settings** (en, zh-CN, ja, ko, ar, es, pt-BR) for the language of the messages.
 
 No public URL? Use the scheduled status check instead. [Full guide](${GUIDE})
 
@@ -178,7 +183,7 @@ A notification is information for you. It never accepts, submits or pays.`, 1);
 export function clientSignoffStatusWorkflow() {
   const { nodes, connections, add, edge, note, http } = canvas('pt-signoff-status-');
   add('Every 15 minutes', 'scheduleTrigger', 1.2, [0, 300], { rule: { interval: [{ field: 'minutes', minutesInterval: 15 }] } });
-  add(SETTINGS, 'set', 3.4, [110, 500], { assignments: { assignments: [baseUrlAssignment] }, includeOtherFields: true, options: {} }, { notes: BASE_URL_NOTE, notesInFlow: true });
+  add(SETTINGS, 'set', 3.4, [110, 500], { assignments: { assignments: [baseUrlAssignment, localeAssignment] }, includeOtherFields: true, options: {} }, { notes: BASE_URL_NOTE + LOCALE_NOTE, notesInFlow: true });
   add('Read my projects', 'httpRequest', 4.2, [220, 300], http('GET', "={{ '" + API + "/me' }}"), { notes: HEADER_AUTH_NOTE + ' Lists the projects this token was granted. Read-only.', notesInFlow: true });
   add('One item per project', 'code', 2, [440, 300], { jsCode: "const me=$input.first().json;const ids=me.statusCode===200&&Array.isArray(me.body&&me.body.projectIds)?me.body.projectIds.filter(id=>/^delivery_[a-f0-9-]{36}$/.test(id)).slice(0,50):null;\n"
     + "return ids?ids.map(projectId=>({json:{projectId}})):[{json:{projectId:'unreadable'}}];" },
@@ -193,12 +198,13 @@ export function clientSignoffStatusWorkflow() {
   edge('Read client comments', 'Status notice'); edge('Status notice', 'Tell me in Slack'); edge('Status notice', 'Tell me by email');
   note('Start here', [-660, 40], 600, 640, `## Check client decisions on a schedule
 
-Companion to **Send client deliveries for sign-off** for people who cannot expose a webhook. Every 15 minutes it reads the deliveries you sent and messages you when a client accepted, asked for changes or rejected.
+Companion to **Send client deliveries for sign-off** for people who cannot expose a webhook. Every 15 minutes it reads the deliveries you sent and messages you when a client accepted, asked for changes or rejected, when an agreement ended by termination, and when its result record is issued.
 
 ### Setup
 1. Select the same **Header Auth** credential on the three HTTP Request nodes.
 2. Select your Slack credential and channel, or activate the email node.
-3. Publish the workflow.
+3. Optional: set locale on **ProofTask settings** (en, zh-CN, ja, ko, ar, es, pt-BR) for the language of the messages.
+4. Publish the workflow.
 
 It reads every project your token was granted, so there is nothing else to configure. [Full guide](${GUIDE})
 

@@ -95,3 +95,22 @@ test('native Slack message_timestamp and vendor ts confirm one reminder; failed 
   for (const response of [{ok:true,message_timestamp:'123.000001'},{ok:true,ts:'123.000001'},{message_timestamp:'123.000001',ts:'123.000001'}]) assert.equal(confirmedReminder(reminder,response).notified_job_id,job);
   for (const response of [{},{ok:false,message_timestamp:'123.000001'},{error:'channel_not_found',ts:'123.000001'},{message_timestamp:'123.000001',ts:'456.000001'},{message_timestamp:123}]) assert.throws(()=>confirmedReminder(reminder,response),/Slack did not confirm/);
 });
+
+// C-F4: the internal reminder follows the configured locale; IDs, links and the PREPARED boundary stay.
+test('the Slack reminder is written in the configured locale and keeps every ID and link', () => {
+  const row = inspectDelivery(sample()), result = { ...assessJob(row, prepared(row), 'prepare', '2026-10-19T13:00:00Z'), human_url: 'https://prooftask.com/provider?delivery=' + project };
+  const config = { spreadsheetId: 'fictional-sheet', sheetId: '0' };
+  const en = notificationText(result, config);
+  assert.equal(notificationText(result, { ...config, locale: 'en' }), en); assert.equal(notificationText(result, { ...config, locale: 'fr' }), en, 'Unsupported locales fall back to English.');
+  const words = { 'zh-CN': ['交付等待负责人审阅', '买方验收和付款均未记录'], ja: ['レビュー待ちの納品', '買い手の検収と支払いは記録されていません'], ko: ['검토를 기다리는 납품', '구매자 검수와 결제는 기록되지 않았습니다'],
+    ar: ['تسليم بانتظار مراجعة المسؤول', 'لم يُسجَّل قبول المشتري ولا الدفع'], es: ['Entrega pendiente de revisión', 'No se han registrado la aceptación del comprador ni el pago'], 'pt-BR': ['Entrega aguardando revisão', 'O aceite do comprador e o pagamento não foram registrados'] };
+  for (const [locale, [first, last]] of Object.entries(words)) {
+    const text = notificationText(result, { ...config, locale });
+    assert.ok(text.includes(first) && text.includes(last), locale + ': ' + text);
+    for (const kept of [result.task_id, result.job_id, result.human_url, 'https://docs.google.com/spreadsheets/d/fictional-sheet/edit#gid=0', 'PREPARED']) assert.ok(text.includes(kept), locale + ' keeps ' + kept);
+    assert.doesNotMatch(text, /owner review|Buyer acceptance|undefined|\{\w+\}/);
+    assert.ok(notificationText({ ...result, human_url: '' }, { ...config, locale }).split('\n')[2].includes('ProofTask'));
+  }
+  const configuration = deliveryQueueWorkflow().nodes.find(n => n.name === 'Configuration').parameters.jsCode;
+  assert.match(configuration, /locale:'en'/); assert.match(configuration, /'zh-CN','ja','ko','ar','es','pt-BR'/);
+});

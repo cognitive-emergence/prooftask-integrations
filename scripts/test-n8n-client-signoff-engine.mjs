@@ -20,6 +20,10 @@ if (!source || !cli) throw new Error('Set PROOFTASK_SOURCE_ROOT to a Prooftask c
 const load = path => import(pathToFileURL(resolve(source, path)).href);
 const [{ PilotStore, PilotService, authorityScopesForRole, createPilotServer }, { AgentWorkflows }, { supplierDesignation }, { testTerms }] = await Promise.all([
   load('src/runtime/index.ts'), load('src/runtime/agents.ts'), load('tests/supplier-identity-fixture.ts'), load('tests/explicit-terms-fixture.ts')]);
+// The scheduled check runs every STATUS_INTERVAL_S seconds here (every 15 minutes as exported). One run reads /me, the jobs and
+// the project of every granted project (about 4-5 s against this service), and saves its notice memory only when it ends,
+// so the interval must exceed one run: overlapping runs would both start from the old memory. QUIET_MS spans two later runs.
+const STATUS_INTERVAL_S = 10, QUIET_MS = 2 * STATUS_INTERVAL_S * 1000 + 1000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 const freePort = () => new Promise(done => { const s = netServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
@@ -34,11 +38,11 @@ const runtime = new PilotService({ store, signer: { keyId: 'synthetic-n8n-signof
 const service = runtime.acceptance, agents = new AgentWorkflows(store, service);
 const principal = id => store.createPrincipalToken({ tenantId: id, organizationId: id, actorId: id + '@example.test', verifiedEmail: { email: id + '@example.test', verifiedAt: at }, role: 'TECHNICAL_OWNER', organizationRelationship: 'EMPLOYEE', authorityStatus: 'ADMIN_APPROVED', authorityReference: 'urn:test:' + id, authorityScopes: authorityScopesForRole('TECHNICAL_OWNER') }, at, new Date(Date.now() + 86400000).toISOString()).principal;
 const buyer = principal('signoff-buyer'), supplier = principal('signoff-supplier');
-// The five required criteria of the public business-automation template, read from the service's own catalog.
+// The six required criteria of the public business-automation template, read from the service's own catalog.
 const catalog = JSON.parse(readFileSync(resolve(source, 'src/runtime/public-specifications.json'), 'utf8'));
 const template = (Array.isArray(catalog) ? catalog : Object.values(catalog).find(Array.isArray)).find(s => s.slug === 'business-automation').template;
 const criteria = template.criteria.filter(c => !c.optional).map(c => ({ id: c.id, title: c.title, requirement: c.requirement.replace(/\[\[|\]\]/g, ''), evidenceRequired: c.evidenceRequired }));
-assert.deepEqual(criteria.map(c => c.id), ['test-cases', 'live-run', 'failure-alerts', 'run-history', 'handover']);
+assert.deepEqual(criteria.map(c => c.id), ['test-cases', 'live-run', 'failure-alerts', 'run-history', 'handover', 'no-leftovers']);
 const deadline = new Date(Date.now() + 86400000).toISOString();
 function agreedProject(title) {
   const project = service.create(buyer, { requestId: randomUUID(), title, scope: 'Synthetic n8n workflow handover used to exercise client sign-off.', buyerName: 'Synthetic Buyer', providerName: 'Synthetic Supplier', deadline, termsPolicy: testTerms(deadline), materialPolicy: 'FILE_DIGESTS', baselineStatement: 'No delivery has been submitted.', criteria });
@@ -61,7 +65,10 @@ const projectWebhookTransport = async input => {
     return response.status;
   } catch (error) { transportErrors.push(String(error?.cause?.code || error?.message)); throw error; }
 };
-const api = createPilotServer({ service: runtime, projectWebhookTransport, issuer: { keyId: 'synthetic-n8n-signoff', algorithm: 'Ed25519', publicKeyPem: keys.publicKey.export({ type: 'spki', format: 'pem' }).toString(), fingerprintSha256: sha256(keys.publicKey.export({ type: 'spki', format: 'der' })) } });
+// Links in API answers name the service's public origin. Production configures it (canonicalOrigin); without it a local
+// server names the origin the request reached (127.0.0.1), which the workflows rightly refuse to link. The exported
+// workflows keep their default address, so the service is given the same one.
+const api = createPilotServer({ service: runtime, projectWebhookTransport, canonicalOrigin: 'https://prooftask.com', issuer: { keyId: 'synthetic-n8n-signoff', algorithm: 'Ed25519', publicKeyPem: keys.publicKey.export({ type: 'spki', format: 'pem' }).toString(), fingerprintSha256: sha256(keys.publicKey.export({ type: 'spki', format: 'der' })) } });
 await new Promise(r => api.listen(0, '127.0.0.1', r));
 const apiPort = api.address().port;
 // A forwarding proxy records every Agent API call and can lose one response or one request on demand.
@@ -138,7 +145,7 @@ function testCopy(name, id, changes = {}) {
       else Object.assign(node, { type: 'n8n-nodes-base.httpRequest', typeVersion: 4.2, parameters: { method: 'POST', url: fixtureOrigin + '/drive-stub/upload', sendBody: true, contentType: 'binaryData', inputDataFieldName: 'data', options: {} } });
     }
     if (node.name === SETTINGS && changes.subscriptionId) node.parameters.assignments.assignments.find(a => a.name === 'subscriptionId').value = changes.subscriptionId;
-    if (node.type.endsWith('.scheduleTrigger')) node.parameters = { rule: { interval: [{ field: 'seconds', secondsInterval: 4 }] } };
+    if (node.type.endsWith('.scheduleTrigger')) node.parameters = { rule: { interval: [{ field: 'seconds', secondsInterval: STATUS_INTERVAL_S }] } };
   }
   return flow;
 }
@@ -178,7 +185,7 @@ const plain = html => html.replaceAll('&quot;', '"').replaceAll('&#x27;', "'").r
 const materialsFields = (uploads, { correcting = false, attach = null, statements = {} } = {}) => {
   const offset = correcting ? 1 : 0, fields = [];
   criteria.forEach((c, i) => { fields.push(['field-' + (offset + 3 * i + 1), statements[c.id] ?? 'Synthetic statement for ' + c.id + '.']); for (const file of uploads[c.id] || []) fields.push(['field-' + (offset + 3 * i + 2), file]); });
-  if (attach) fields.push(['field-' + (offset + 15), attach]);
+  if (attach) fields.push(['field-' + (offset + 3 * criteria.length), attach]); // after the three fields of every criterion
   return fields;
 };
 const confirmPhrase = page => plain(/Send job …[a-f0-9]{8} to [^<"']+ for sign-off/.exec(page)?.[0] || '');
@@ -242,16 +249,16 @@ try {
   assert.equal(writes(mark).length, 0); assert.ok(calls.slice(mark).every(c => c.method === 'GET')); assert.equal(jobs().length, 0); assert.equal(journal(DRIVE, projectB), null);
   pass('wait-for-human-on-read', 'A project paused for a person stops after one read with the instruction and the link; no job is prepared and nothing is retried.', { writes: 0, savedJobs: 0 });
 
-  // ---- First delivery (five criteria, files hashed in n8n, originals to the Drive stub) -----------------
+  // ---- First delivery (six criteria, files hashed in n8n, originals to the Drive stub) -----------------
   const first = Object.fromEntries(criteria.map(c => [c.id, [upload(c.id + '-v1.txt', 'synthetic evidence v1 for ' + c.id + '\n')]]));
   first['test-cases'].push(upload('test-cases-raw.bin', Buffer.alloc(70000, 7)));
   mark = calls.length;
   let run1 = await start(DRIVE, projectA, 'First synthetic delivery of the lead intake automation.');
   for (const c of criteria) { assert.ok(plain(run1.page).includes(c.title), c.title); assert.ok(plain(run1.page).includes(c.evidenceRequired)); }
-  assert.equal(new Set(run1.page.match(/\d\. Files/g) || []).size, 5);
+  assert.equal(new Set(run1.page.match(/\d\. Files/g) || []).size, 6);
   const reserved = journal(DRIVE, projectA);
   assert.match(reserved.next, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/); assert.equal(writes(mark).length, 0); assert.equal(jobs().length, 0);
-  pass('form-from-agreement', 'The materials page is generated from the project\'s five agreed criteria (titles and required evidence) with one file field each.', { criterionIds: criteria.map(c => c.id) });
+  pass('form-from-agreement', 'The materials page is generated from the project\'s six agreed criteria (titles and required evidence) with one file field each.', { criterionIds: criteria.map(c => c.id) });
   pass('identity-persisted-before-send', 'One UUID v4 request identity is in the n8n database (workflow static data) while the materials page waits, before any write to Prooftask.', { requestId: reserved.next, writesSoFar: 0 });
   let confirmUrl = await post(run1.waiting, materialsFields(first)), confirmPage = await showPage(confirmUrl, CONFIRM);
   for (const [name, content] of Object.values(first).flat()) { assert.ok(confirmPage.includes(sha256(content)), 'SHA-256 of ' + name + ' computed in n8n'); assert.ok(confirmPage.includes(name)); }
@@ -270,13 +277,13 @@ try {
   assert.deepEqual(writes(mark).map(c => c.requestId ?? c.path), [reserved.next, reserved.next]); assert.ok(confirmPage.includes('synthetic-drive-file-0001'));
   pass('replay-reuses-job', 'Running the form again with the same content sends the same request identity and body; the server returns the same job and no second job exists.', { requestId: reserved.next, savedJobs: jobs().length, driveCopies: driveUploads.length });
   end = await finish(confirmUrl, phrase1);
-  assert.match(end, /Sent to Synthetic Buyer for sign-off/); assert.ok(end.includes('https://prooftask.com/deliveries?task=' + projectA)); assert.match(end, /not acceptance/);
+  assert.match(end, /Sent to Synthetic Buyer for sign-off/); assert.ok(end.includes('https://prooftask.com/provider?delivery=' + projectA), 'The supplier gets its own project page (G15: links are the reader\'s own).'); assert.ok(!end.includes('/deliveries?task='), 'Never the buyer\'s page.'); assert.match(end, /not acceptance/);
   const sub1 = project(projectA).submission;
-  assert.equal(project(projectA).state, 'SUBMITTED'); assert.equal(sub1.requestId, reserved.next); assert.equal(sub1.payload.items.length, 5);
+  assert.equal(project(projectA).state, 'SUBMITTED'); assert.equal(sub1.requestId, reserved.next); assert.equal(sub1.payload.items.length, 6);
   for (const item of sub1.payload.items) for (const f of item.files) { const [, content] = first[item.criterionId].find(([name]) => name === f.name); assert.equal(f.sha256, sha256(content)); assert.equal(f.size, content.length); assert.match(f.reference, /^https:\/\/drive\.google\.com\/file\/d\/synthetic-drive-file-\d{4}\/view$/); }
   assert.deepEqual(writes(mark).map(c => c.path.replace(/job_[a-f0-9]{64}/, 'job_…')), ['/jobs', '/jobs', '/jobs/job_…/submit']);
   const job1 = jobs()[0].id;
-  pass('first-submission', 'After the one explicit confirmation the saved job is submitted once; the project readback shows this exact request and the result page gives the client\'s review link.', { jobId: job1, submissionId: sub1.id, state: 'SUBMITTED', reviewLink: 'https://prooftask.com/deliveries?task=<project>' });
+  pass('first-submission', 'After the one explicit confirmation the saved job is submitted once; the project readback shows this exact request and the result page links to the supplier\'s own project page.', { jobId: job1, submissionId: sub1.id, state: 'SUBMITTED', projectLink: 'https://prooftask.com/provider?delivery=<project>' });
 
   // ---- Duplicate run while the client is reviewing --------------------------------------------------------
   mark = calls.length;
@@ -288,7 +295,7 @@ try {
   buyerReview(projectA, 'REQUEST_CHANGES', 'The failure alert did not name the failed step.', { 'failure-alerts': ['NEEDS_CHANGES', 'The alert must name the failed step.'] });
   const review1 = project(projectA).review;
   const changeNotice = await until(() => messages('CNOTIFY')[0], 'the changes-requested webhook notification');
-  assert.match(changeNotice.text, /Synthetic Buyer asked for changes on "Synthetic lead intake automation"/); assert.match(changeNotice.text, /did not name the failed step/); assert.match(changeNotice.text, /must name the failed step/);
+  assert.match(changeNotice.text, /\u2068Synthetic Buyer\u2069 asked for changes on "\u2068Synthetic lead intake automation\u2069"/); assert.match(changeNotice.text, /did not name the failed step/); assert.match(changeNotice.text, /must name the failed step/);
   assert.ok(changeNotice.text.includes('https://prooftask.com/provider?delivery=' + projectA)); assert.ok(changeNotice.text.includes(job1.slice(-8))); assert.ok(changeNotice.text.includes(sub1.id));
   const delivered = deliveries.find(d => d.status === 200); assert.ok(delivered);
   // The same signed bytes again (duplicate delivery) verify but do not notify twice; changed bytes are refused.
@@ -319,14 +326,14 @@ try {
   // ---- Client accepts the revision ------------------------------------------------------------------------
   buyerReview(projectA, 'ACCEPT', 'The corrected alert names the failed step. Accepted.');
   const acceptNotice = await until(() => messages('CNOTIFY')[1], 'the acceptance webhook notification');
-  assert.match(acceptNotice.text, /Synthetic Buyer accepted the delivery for "Synthetic lead intake automation"/); assert.ok(acceptNotice.text.includes(job2.slice(-8))); assert.ok(acceptNotice.text.includes(sub2.id)); assert.ok(!acceptNotice.text.includes(sub1.id));
+  assert.match(acceptNotice.text, /\u2068Synthetic Buyer\u2069 accepted the delivery for "\u2068Synthetic lead intake automation\u2069"/); assert.ok(acceptNotice.text.includes(job2.slice(-8))); assert.ok(acceptNotice.text.includes(sub2.id)); assert.ok(!acceptNotice.text.includes(sub1.id));
   assert.match(acceptNotice.text, /Acceptance is not payment/);
   const statusNotice = await until(() => messages('CSTATUS').find(m => /accepted the delivery/.test(m.text)), 'the scheduled status notification');
   assert.ok(statusNotice.text.includes(job2.slice(-8))); assert.ok(statusNotice.text.includes(sub2.id));
   const listed = await (await fetch(proxyOrigin + '/api/agents/v1/jobs?projectId=' + projectA, { headers: { authorization: 'Bearer ' + grant.token } })).json();
   const read1 = listed.find(j => j.id === job1), read2 = listed.find(j => j.id === job2);
   assert.equal(read2.continuation.acceptedForSavedSubmission, true); assert.equal(read1.continuation.acceptedForSavedSubmission, false); assert.equal(read1.appliesToSavedSubmission, false);
-  await sleep(9000);
+  await sleep(QUIET_MS);
   assert.equal(messages('CSTATUS').filter(m => /accepted the delivery/.test(m.text)).length, 1, 'Later scheduled reads of the same status stay silent.'); assert.equal(messages('CNOTIFY').length, 2);
   mark = calls.length;
   const afterAccept = await start(DRIVE, projectA, 'A further synthetic delivery after acceptance.');
@@ -404,7 +411,7 @@ try {
   const before = messages('CSTATUS').length;
   agents.revoke(supplier, grant.grant.id);
   const unknown = await until(() => messages('CSTATUS').slice(before).find(m => /UNKNOWN/.test(m.text)), 'the UNKNOWN status notice');
-  assert.match(unknown.text, /not acceptance/); await sleep(9000);
+  assert.match(unknown.text, /not acceptance/); await sleep(QUIET_MS);
   assert.equal(messages('CSTATUS').slice(before).filter(m => /UNKNOWN/.test(m.text)).length, 1); assert.ok(messages('CSTATUS').slice(before).every(m => !/accepted the delivery/.test(m.text)));
   pass('failed-read-unknown', 'After the grant is revoked the scheduled sync reports UNKNOWN once and never repeats an acceptance.', { message: unknown.text });
 

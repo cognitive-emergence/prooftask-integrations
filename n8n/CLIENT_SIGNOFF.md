@@ -6,13 +6,15 @@ This is the starting point for a consultant or freelancer who hands over a few d
 
 | Workflow | What it does | Needed |
 | --- | --- | --- |
-| [client-signoff.json](client-signoff.json) | The form: gather files, show the delivery, confirm, send, give you the client's review link | Yes |
+| [client-signoff.json](client-signoff.json) | The form: gather files, show the delivery, confirm, send, link you to the project | Yes |
 | [client-signoff-status.json](client-signoff-status.json) | Checks every 15 minutes and messages you when a client decided | Pick this one or the next |
 | [client-signoff-notify.json](client-signoff-notify.json) | Messages you the moment a client decides, through a signed webhook | Needs a public HTTPS n8n URL |
 
 All three are inactive exports with no credentials and no real IDs. They use built-in n8n nodes only. The form workflow has 22 nodes, 19 if you remove the optional workflow export; the scheduled check has 9 and the webhook receiver 10.
 
 Each workflow has one **ProofTask settings** node. Its `baseUrl` is the ProofTask address every request and link uses. Keep `https://prooftask.com` unless ProofTask gave you another address, for example a sandbox; change it there and nowhere else.
+
+In the two notification workflows, the same node has `locale`: the language of the Slack and email messages. Use `en` (default), `zh-CN`, `ja`, `ko`, `ar`, `es` or `pt-BR`, the languages of the ProofTask app; any other value gives English. The wording follows the app's terms (for example 买方 for the client and 结果记录 for the result record in Chinese). The status, the duplicate check, IDs and links are the same in every language, so changing `locale` does not send a decision again. Names, project titles, criterion titles and comments typed by the parties are wrapped in Unicode isolation marks (U+2068 … U+2069), so an Arabic or Hebrew title inside an English sentence, or a Latin name inside an Arabic one, keeps the sentence in order. The marks are invisible in Slack and email; a program that compares message text should strip them first.
 
 ## What you need
 
@@ -48,7 +50,7 @@ Every reference needs a file with a digest behind it. A link on its own, such as
 2. The next page has one section per criterion of your agreement, with its title, requirement and agreed evidence. For each one, write what shows it is done and add one to twenty files.
 3. n8n computes each file's size and SHA-256 from the uploaded bytes, stores the originals, and saves the delivery in ProofTask as a job. Nothing has been sent yet.
 4. The last page shows exactly that saved job: every statement, file name, size, digest and reference. Choose **Send job … to <client> for sign-off** to send it, or **Do not send**.
-5. The result page says **Sent** only after the workflow has read the project back and found this exact delivery. It gives you the client's review link.
+5. The result page says **Sent** only after the workflow has read the project back and found this exact delivery. It links to your project page in ProofTask, where you follow the client's review.
 
 ### Attach an n8n workflow export
 
@@ -56,13 +58,24 @@ To hand over a workflow that lives on the same n8n, fill the third field on the 
 
 ## What your client sees
 
-Your client opens the review link, signs in with their own account and sees the agreement, your summary and the materials for each criterion. They accept, ask for changes or more evidence, or reject. Each decision applies to the exact files you sent. ProofTask issues a signed record that either of you can verify offline.
+Your client opens the project in ProofTask, signs in with their own account and sees the agreement, your summary and the materials for each criterion. They accept, ask for changes or more evidence, or reject. Each decision applies to the exact files you sent. ProofTask issues a signed record that either of you can verify offline.
 
 Sending is not acceptance. A successful run, a notification or a passed deadline is not acceptance either. Only the client's explicit decision counts, and it is not a payment.
 
 ## When your client decides
 
 Choose one way to be told. Both read the saved delivery fresh, tie the decision to the exact delivery you sent, and include the client's comments and the project link.
+
+The messages say:
+
+| Status | When | Message |
+| --- | --- | --- |
+| Accepted, Changes requested, Evidence requested, Rejected | The client recorded that decision on the delivery you sent | The decision, the client's comments with the criteria not met (all criteria for an acceptance) and the project link |
+| Agreement ended | The agreement ended by termination: both parties agreed, or a termination request was left unanswered for 14 days and the requesting party recorded that | Which of the two it was, the last delivery you sent (or that none was sent), and that termination is not acceptance |
+| Needs your review | Another change to check, such as a concern about or withdrawal of a decision | The state and the project link |
+| UNKNOWN | ProofTask could not be read or the answer did not match | What failed; never an acceptance |
+
+For an acceptance, a rejection or an ended agreement the message also gives the result record status read from the project (`recordIssuance`): issued, with its outcome; pending, and whether it waits for a credit that a person with billing access adds in ProofTask; or not issued yet. When the record is issued later, you get one more message saying so. Neither an issued record nor an ended agreement is a payment instruction.
 
 **Scheduled check (works everywhere).** Import [client-signoff-status.json](client-signoff-status.json), select the Header Auth credential on its three HTTP Request nodes, select your Slack credential and channel on **Tell me in Slack** (or activate **Tell me by email** and set an SMTP credential, From and To), then publish. It reads the saved jobs of every project your token covers, so there is nothing else to configure. It only sees deliveries sent as saved jobs (by this form, the team queue or the jobs API); a delivery sent with the standalone prepare and submit adapters (`/developers/n8n/prepare.json`, `submit.json`) creates no saved job, so the check never reports its decision. The webhook receiver below reads saved jobs too; for those projects, read the decision with the `status.json` adapter instead. You get one message per decision. If ProofTask cannot be read, for example because the token expired, you get one message saying the status is UNKNOWN. It never reports acceptance from a failed read, and it never submits, accepts or pays.
 
@@ -71,10 +84,10 @@ Choose one way to be told. Both read the saved delivery fresh, tie the decision 
 ```sh
 curl -X POST https://prooftask.com/api/agents/v1/webhooks \
   -H "Authorization: Bearer $PROOFTASK_TOKEN" -H "Content-Type: application/json" \
-  -d '{"requestId":"<a new UUID v4>","target":"https://<your-n8n>/webhook/prooftask-client-decision","projectIds":["<project ID>"],"eventTypes":["changes.requested","acceptance.decided","record.changed"],"expiresAt":"<UTC time within 30 days>","confirmed":true}'
+  -d '{"requestId":"<a new UUID v4>","target":"https://<your-n8n>/webhook/prooftask-client-decision","projectIds":["<project ID>"],"eventTypes":["changes.requested","acceptance.decided","record.changed","record.issued","result.state_changed"],"expiresAt":"<UTC time within 30 days>","confirmed":true}'
 ```
 
-There is no ID to paste: ProofTask sends the subscription ID with each event in the `prooftask-subscription-id` header, and the **ProofTask settings** node uses it. Only if a proxy in front of your n8n removes that header, replace `REPLACE_SUBSCRIPTION_ID` there with the returned `wh_…` ID. The workflow sends the exact received bytes and signature to ProofTask for verification before it reads anything, so a forged or altered call is refused. Subscriptions list exact projects and expire within 30 days; see the [project event guide](https://prooftask.com/developers/project-events.md) for renewal. If that is more upkeep than you want, use the scheduled check.
+`record.issued` tells you when the result record is issued; `result.state_changed` tells you when the agreement ends by termination (and of other result state changes). Each event only starts a fresh read, so an extra event type never adds a message on its own. There is no ID to paste: ProofTask sends the subscription ID with each event in the `prooftask-subscription-id` header, and the **ProofTask settings** node uses it. Only if a proxy in front of your n8n removes that header, replace `REPLACE_SUBSCRIPTION_ID` there with the returned `wh_…` ID. The workflow sends the exact received bytes and signature to ProofTask for verification before it reads anything, so a forged or altered call is refused. Subscriptions list exact projects and expire within 30 days; see the [project event guide](https://prooftask.com/developers/project-events.md) for renewal. If that is more upkeep than you want, use the scheduled check.
 
 ## Send a correction
 
@@ -106,7 +119,7 @@ Some steps belong to a person: a personal signature on the agreement, accepting 
 
 ## How it was checked
 
-`node --test tests/n8n-client-signoff.test.mjs` covers the mappings. `scripts/test-n8n-client-signoff-engine.mjs` runs the published workflows on a real n8n 2.39.8 server against an isolated ProofTask service with separate synthetic buyer and supplier identities, using the five required criteria of the business-automation template. It drives the real form pages and covers a first delivery, a request for changes with its notification, a revision through the same form, acceptance reported for that exact revision, repeated runs, a lost response, a lost request and both human-pause paths. The [recorded run](../evidence/n8n-client-signoff-engine-20261129.json) lists each step.
+`node --test tests/n8n-client-signoff.test.mjs` covers the mappings, including ended agreements, result record status, every `locale` and the isolation of party-supplied text. `scripts/test-n8n-client-signoff-engine.mjs` runs the published workflows on a real n8n 2.39.8 server against an isolated ProofTask service with separate synthetic buyer and supplier identities, using the six required criteria of the business-automation template. It drives the real form pages and covers a first delivery, a request for changes with its notification, a revision through the same form, acceptance reported for that exact revision, repeated runs, a lost response, a lost request and both human-pause paths. The [recorded run](../evidence/n8n-client-signoff-engine-20261129.json) lists each step.
 
 ```sh
 PROOFTASK_SOURCE_ROOT=/path/to/prooftask N8N_CLI=/path/to/n8n/bin/n8n \
