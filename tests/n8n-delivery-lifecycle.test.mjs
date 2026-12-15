@@ -108,8 +108,36 @@ test('demo and read-only audit isolate material, retry identity, duplicates and 
  assert.equal(audit([{json:{...rows[0].json,notified_job_id:'old'}}])[0].result,'RECONCILE');
  assert.throws(()=>audit(Array(201).fill(rows[0])));
  assert.equal(get('Read queue without changing it').parameters.operation,'read');
- assert.equal(f.connections['Show fixes before sending'],undefined);
+ assert.equal(f.connections['Show fixes before sending'].main[0][0].node, 'Prioritize fixes by owner');
  assert.equal(f.connections['Try three examples'].main[0][0].node,'Load three fictional deliveries');
  assert.equal(f.connections['Check the sheet only'].main[0][0].node,'Read queue without changing it');
  assert.equal(f.connections['Check the sheet only'].main[1][0].node,'Prepare deliveries');
+});
+
+test('handover files separate recovery, missing evidence and human review in priority order', () => {
+  const flow = deliveryLifecycleWorkflow();
+  const node = name => flow.nodes.find(n => n.name === name);
+  const execute = (name, rows) => new Function('$input', node(name).parameters.jsCode)({all: () => rows});
+  const plan = rows => execute('Prioritize fixes by owner', execute('Show fixes before sending', rows));
+  const rows = execute('Load three fictional deliveries');
+  const files = plan(rows);
+  assert.deepEqual(files.map(({json, pairedItem}) => [json.list, json.owner, pairedItem.item]), [
+    ['Follow-up','Operations',2], ['Follow-up','Delivery author',1], ['Review','Reviewer',0],
+  ]);
+  assert.ok(!/https:|request_json":|materials_json":|11111111-/.test(JSON.stringify(files)));
+  const blocked = plan([...rows, rows[1]]);
+  assert.ok(blocked.every(r => r.json.list === 'Follow-up'));
+  assert.equal(blocked[0].json.result, 'DUPLICATE');
+  assert.match(blocked.at(-1).json.nextStep, /Hold this row/);
+  const selected = plan([{json:{...rows[0].json, task_id:'-123', ready_for_review:'YES'}}])[0].json;
+  assert.equal(selected.task, 'Task -123');
+  assert.match(selected.nextStep, /Already marked YES/);
+  assert.deepEqual(plan([]), []);
+  const outputs = flow.connections['Needs follow-up'].main;
+  assert.deepEqual(outputs.map(([edge]) => node(edge.node).parameters.options.fileName),
+    ['delivery-follow-up.csv','delivery-review.csv']);
+  for (const [edge] of outputs) {
+    assert.equal(node(edge.node).parameters.operation, 'csv');
+    assert.equal(flow.connections[edge.node], undefined);
+  }
 });

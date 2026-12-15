@@ -31,6 +31,30 @@ export function auditQueue(items, inspect) {
   });
 }
 
+// The files are for people. Exclude raw materials, contact details and retry payloads.
+export function planHandover(items) {
+  const routes = {
+    FIX_ID: [1, 'Queue owner'], DUPLICATE: [1, 'Queue owner'],
+    RECONCILE: [2, 'Operations'], RETRY: [2, 'Operations'], RESUME: [2, 'Operations'],
+    FIX_INPUT: [3, 'Delivery author'], SYNC: [4, 'Review lead'], FORMAT_OK: [5, 'Reviewer'],
+  };
+  return items.map(({ json: row }, i) => {
+    const [priority, owner] = routes[row.result] ?? [1, 'Queue owner'];
+    const blocked = row.queueIdentity !== 'OK';
+    const review = !blocked && row.result === 'FORMAT_OK';
+    const action = blocked && priority !== 1
+      ? 'Hold this row. Fix missing or duplicate IDs across the sheet and run audit again.'
+      : review && row.selected
+        ? 'Already marked YES. Verify originals and permissions before running prepare.'
+        : row.action;
+    return { json: {
+      list: review ? 'Review' : 'Follow-up', priority, owner, item: row.item,
+      task: 'Task ' + row.task, result: row.result, sheetFlag: row.selected ? 'YES' : 'HOLD',
+      queueIdentity: row.queueIdentity, nextStep: action,
+    }, pairedItem: { item: i } };
+  }).sort((a,b) => a.json.priority - b.json.priority || a.json.item - b.json.item);
+}
+
 export function validateConfiguration(value) {
   if (value.operation === 'demo') return value;
   if (!['audit','prepare', 'submit', 'sync'].includes(value.operation)) throw new Error('Choose demo, audit, prepare, submit or sync.');
@@ -113,6 +137,25 @@ export function deliveryLifecycleWorkflow() {
   edge('Check the sheet only','Read queue without changing it');
   edge('Load three fictional deliveries','Show fixes before sending');
   edge('Read queue without changing it','Show fixes before sending');
+  add('Prioritize fixes by owner', 'code', {
+    jsCode: 'const plan=' + planHandover.toString() + ';return plan($input.all());',
+  }, [2000, -480]);
+  add('Needs follow-up', 'if', { conditions: {
+    options: { caseSensitive: true, leftValue: '', typeValidation: 'strict', version: 2 },
+    conditions: [{ id: 'route', leftValue: '={{ $json.list }}', rightValue: 'Follow-up',
+      operator: { type: 'string', operation: 'equals' } }], combinator: 'and',
+  }, options: {} }, [2280, -480], 2.2);
+  edge('Show fixes before sending', 'Prioritize fixes by owner');
+  edge('Prioritize fixes by owner', 'Needs follow-up');
+  for (const [port, label, fileName, y] of [
+    [0, 'Download follow-up CSV', 'delivery-follow-up.csv', -610],
+    [1, 'Download review CSV', 'delivery-review.csv', -310],
+  ]) {
+    add(label, 'convertToFile', { operation: 'csv', binaryPropertyName: 'data',
+      options: { fileName, headerRow: true } }, [2600, y], 1);
+    edge('Needs follow-up', label, port);
+  }
+
   const queueSection = nodes.find(n => n.name === 'Prepare · Section 1 — delivery queue');
   queueSection.position = [1040, 0]; queueSection.parameters.width = 680;
   edge('Prepare deliveries', 'Prepare · Read delivery queue');
@@ -129,6 +172,10 @@ export function deliveryLifecycleWorkflow() {
 Run **demo** and open **Show fixes before sending**. Three examples show a complete row, missing references and an interrupted save. Compare FORMAT_OK, FIX_INPUT and RECONCILE. Nothing is sent.
 
 For your own data choose **audit**, connect the read-only branch to Google Sheets and set the sheet IDs. Check all rows, including those on hold. Resolve duplicate IDs first.`, 5);
+  note('Plan the handover', [1910, -900], 960, 835, `## Who needs to act before the client sees a delivery?
+Open **Binary** on each CSV node. The demo gives Operations a timed-out request to recover and the author a missing reference to fix. The reviewer gets one candidate to check against the originals.
+
+Only lists with rows produce files. If any ID is invalid or repeated, the entire queue goes to follow-up. Fix the IDs and run **audit** again. Review candidates still need human checks, even with a YES flag.`, 4);
   note('Start here', [-650, -750], 600, 1590, `### How it works
 An agency has three deliveries due. One is missing a file, one timed out while saving, and one can go to internal review. Run **demo** to see how to handle each. Use **audit** to check your own queue without changing it. Neither mode contacts ProofTask or Slack. A local format check cannot verify permissions or the contents of files.
 
@@ -149,7 +196,7 @@ Use at most 200 rows. One execution per queue at a time. Preserve IDs after fail
   delete connections['Sync · Update original queue status'];
   addSignedExport(add, edge);
   nodes.find(n => n.name === 'Read signed result file').onError = 'continueRegularOutput';
-  return { name: 'Manage client delivery reviews from Google Sheets with ProofTask and Slack', nodes, connections, active: false, settings: { executionOrder: 'v1', saveDataSuccessExecution: 'none', saveDataErrorExecution: 'none', saveManualExecutions: false }, pinData: {}, tags: [] };
+  return { name: 'Triage client deliveries and track sign-off with Google Sheets, Slack and ProofTask', nodes, connections, active: false, settings: { executionOrder: 'v1', saveDataSuccessExecution: 'none', saveDataErrorExecution: 'none', saveManualExecutions: false }, pinData: {}, tags: [] };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   writeFileSync(new URL('../n8n/delivery-lifecycle.json', import.meta.url), JSON.stringify(deliveryLifecycleWorkflow(), null, 2) + '\n');

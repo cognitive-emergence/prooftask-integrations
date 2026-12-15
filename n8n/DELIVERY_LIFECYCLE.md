@@ -22,6 +22,17 @@ Import the workflow and leave **Configuration → operation** on **demo**. Run i
 | client-43-v1 | FIX_INPUT | Supply an original HTTPS reference with matching file metadata. |
 | client-44-v1 | RECONCILE | Recover the original request and its ID together. Generating a new ID could duplicate a job after a timeout. |
 
+### Hand off the work
+
+Open **Binary** on **Download follow-up CSV** and **Download review CSV**. The demo produces two files.
+
+* In `delivery-follow-up.csv`, Operations gets the interrupted request first, then the delivery author gets the missing reference. Recover the saved request before retrying and ask for the original file before preparing the incomplete row.
+* In `delivery-review.csv`, the reviewer gets one candidate. Confirm the actual files, client criteria and project access. The sheet flag records whether the row was marked YES. A candidate may still be on hold.
+
+With your own data, both files are optional. An empty branch produces no file. **Item** counts returned rows starting at 1. **Task** prefixes the text ID with “Task ” to preserve values such as 001 or -123 when opened in a spreadsheet. Keep both files internal. They omit material links, frozen requests and job credentials. Never import them over the original queue.
+
+Try copying a row in a test sheet. One duplicate ID moves every row to follow-up. Resolve the duplicate against the originals and rerun the audit. The corrected candidates return to review. No CSV approves or submits a job.
+
 The demo branch does not call another service. To check a real queue, set **operation** to **audit**, enter the spreadsheet ID and numeric tab ID, and connect **Read queue without changing it** to Google Sheets. Only a read is performed. No reminders, cell updates or ProofTask requests run on that path. Keep the results inside the authorized team.
 
 Audit checks the format of up to 200 rows, including rows on hold. A duplicate or invalid task ID flags the entire queue with FIX_IDS_FIRST. A saved request can be retried with its existing ID. A saved job can resume internal review. An already notified job should go to sync. Inspect Slack history before retrying any uncertain notification. The audit cannot check file contents, current permissions or buyer decisions.
@@ -75,7 +86,7 @@ Import the [current workflow JSON](delivery-lifecycle.json). Signed record expor
 
 Open **Sync · Status sync complete** in the current execution. On an exported item, download the **record** binary as `prooftask-record-<job ID>.json`. The file contains the issuer’s signed record and status. Save it to an authorized destination during the run. The workflow sends only the usual review fields to Sheets and keeps the file out of Slack. Set the switch back to false for ordinary syncs.
 
-A completed buyer review can precede issuance. An accepted row with `NOT_ISSUED` has no file yet. `EXPORT_FAILED` means the request failed, and `INVALID_RESPONSE` means the returned file could not be matched to that reviewed version. The status writeback completes before export. Check the project or the scoped credential and repeat sync when ready. Export only reads the record. The SDK can verify the downloaded JSON offline using an independently trusted issuer key.
+A completed buyer review can precede issuance. An accepted row with `NOT_ISSUED` has no file yet. `EXPORT_FAILED` means the request failed, and `INVALID_RESPONSE` means the returned file could not be matched to that reviewed version. The status writeback completes before export. Check the project or the scoped credential and repeat sync when ready. Export only reads the record. For offline checks, use an independently trusted issuer key and a verifier that supports the issued record format. The verifier bundled with SDK 0.1.4 rejects newer records with `UNSUPPORTED_SD_JWT_TYPE`. Keep that result unverified. Check the issuer and verifier version before making a new verification attempt. A successful download alone cannot establish authenticity.
 
 ## Controlled three-row readiness case
 
@@ -128,5 +139,7 @@ N8N_PROVIDER_TRANSPORT=native PROOFTASK_SOURCE_ROOT=/path/to/prooftask N8N_CLI=/
 ```
 
 To check the downloaded file with SDK 0.1.4 as part of the full run, install `@prooftask/sdk@0.1.4` in a test directory and set `N8N_EXPORT_SDK` to the absolute path of its `dist/index.js`. The runner sends the finished binary to a local test receiver and checks it against the fixture issuer key.
+
+For the current record format, set `N8N_EXPORT_VERIFIER=source` alongside `N8N_EXPORT_SDK` in the full run. This explicitly selects `scripts/verify-conformity.mjs` from the same trusted ProofTask checkout that runs the isolated service. The default, `bundled`, tests the verifier shipped with the SDK. There is no automatic fallback. Both paths require complete closure and must reject a tampered file. A verdict of `VERIFIED_WITH_LIMITATIONS` still requires reading the limitations in the report.
 
 That harness reads the exported JSON, replaces Google Sheets/Slack transport only in a disposable copy, imports it into an isolated n8n database and checks preparation, feedback, retries, approval blocking, saved-job submission/replay, automatic pending-status writeback, correction with a new saved delivery, exact acceptance and revoked readback against the actual isolated ProofTask API. It reports the original export digest. It cannot establish real Google/Slack OAuth or destination writes.

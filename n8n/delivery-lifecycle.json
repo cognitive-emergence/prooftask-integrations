@@ -1,5 +1,5 @@
 {
-  "name": "Manage client delivery reviews from Google Sheets with ProofTask and Slack",
+  "name": "Triage client deliveries and track sign-off with Google Sheets, Slack and ProofTask",
   "nodes": [
     {
       "id": "pt-lifecycle-0",
@@ -1449,6 +1449,88 @@
       }
     },
     {
+      "id": "pt-lifecycle-49",
+      "name": "Prioritize fixes by owner",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        -480
+      ],
+      "parameters": {
+        "jsCode": "const plan=function planHandover(items) {\n  const routes = {\n    FIX_ID: [1, 'Queue owner'], DUPLICATE: [1, 'Queue owner'],\n    RECONCILE: [2, 'Operations'], RETRY: [2, 'Operations'], RESUME: [2, 'Operations'],\n    FIX_INPUT: [3, 'Delivery author'], SYNC: [4, 'Review lead'], FORMAT_OK: [5, 'Reviewer'],\n  };\n  return items.map(({ json: row }, i) => {\n    const [priority, owner] = routes[row.result] ?? [1, 'Queue owner'];\n    const blocked = row.queueIdentity !== 'OK';\n    const review = !blocked && row.result === 'FORMAT_OK';\n    const action = blocked && priority !== 1\n      ? 'Hold this row. Fix missing or duplicate IDs across the sheet and run audit again.'\n      : review && row.selected\n        ? 'Already marked YES. Verify originals and permissions before running prepare.'\n        : row.action;\n    return { json: {\n      list: review ? 'Review' : 'Follow-up', priority, owner, item: row.item,\n      task: 'Task ' + row.task, result: row.result, sheetFlag: row.selected ? 'YES' : 'HOLD',\n      queueIdentity: row.queueIdentity, nextStep: action,\n    }, pairedItem: { item: i } };\n  }).sort((a,b) => a.json.priority - b.json.priority || a.json.item - b.json.item);\n};return plan($input.all());"
+      }
+    },
+    {
+      "id": "pt-lifecycle-50",
+      "name": "Needs follow-up",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2280,
+        -480
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "route",
+              "leftValue": "={{ $json.list }}",
+              "rightValue": "Follow-up",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "pt-lifecycle-51",
+      "name": "Download follow-up CSV",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1,
+      "position": [
+        2600,
+        -610
+      ],
+      "parameters": {
+        "operation": "csv",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "delivery-follow-up.csv",
+          "headerRow": true
+        }
+      }
+    },
+    {
+      "id": "pt-lifecycle-52",
+      "name": "Download review CSV",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1,
+      "position": [
+        2600,
+        -310
+      ],
+      "parameters": {
+        "operation": "csv",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "delivery-review.csv",
+          "headerRow": true
+        }
+      }
+    },
+    {
       "id": "pt-lifecycle-submit-read",
       "name": "Read queue for explicit submission",
       "type": "n8n-nodes-base.googleSheets",
@@ -1475,7 +1557,7 @@
       }
     },
     {
-      "id": "pt-lifecycle-50",
+      "id": "pt-lifecycle-54",
       "name": "Bind explicit approval to saved task",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1526,7 +1608,7 @@
       "notesInFlow": true
     },
     {
-      "id": "pt-lifecycle-52",
+      "id": "pt-lifecycle-56",
       "name": "Try a delivery audit",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -1542,7 +1624,23 @@
       }
     },
     {
-      "id": "pt-lifecycle-53",
+      "id": "pt-lifecycle-57",
+      "name": "Plan the handover",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1910,
+        -900
+      ],
+      "parameters": {
+        "content": "## Who needs to act before the client sees a delivery?\nOpen **Binary** on each CSV node. The demo gives Operations a timed-out request to recover and the author a missing reference to fix. The reviewer gets one candidate to check against the originals.\n\nOnly lists with rows produce files. If any ID is invalid or repeated, the entire queue goes to follow-up. Fix the IDs and run **audit** again. Review candidates still need human checks, even with a YES flag.",
+        "width": 960,
+        "height": 835,
+        "color": 4
+      }
+    },
+    {
+      "id": "pt-lifecycle-58",
       "name": "Start here",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -1558,7 +1656,7 @@
       }
     },
     {
-      "id": "pt-lifecycle-54",
+      "id": "pt-lifecycle-59",
       "name": "Deliberately submit",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -1574,7 +1672,7 @@
       }
     },
     {
-      "id": "pt-lifecycle-55",
+      "id": "pt-lifecycle-60",
       "name": "Observe buyer decision",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -1590,7 +1688,7 @@
       }
     },
     {
-      "id": "pt-lifecycle-56",
+      "id": "pt-lifecycle-61",
       "name": "Export this accepted revision",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -1622,7 +1720,7 @@
       }
     },
     {
-      "id": "pt-lifecycle-57",
+      "id": "pt-lifecycle-62",
       "name": "Generate export nonce",
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 2,
@@ -1637,7 +1735,7 @@
       }
     },
     {
-      "id": "pt-lifecycle-58",
+      "id": "pt-lifecycle-63",
       "name": "Bind signed export to saved revision",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1650,7 +1748,7 @@
       }
     },
     {
-      "id": "pt-lifecycle-59",
+      "id": "pt-lifecycle-64",
       "name": "Read signed result file",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -1687,7 +1785,7 @@
       "onError": "continueRegularOutput"
     },
     {
-      "id": "pt-lifecycle-60",
+      "id": "pt-lifecycle-65",
       "name": "Check export response",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1700,7 +1798,7 @@
       }
     },
     {
-      "id": "pt-lifecycle-61",
+      "id": "pt-lifecycle-66",
       "name": "Issued file available",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -1732,7 +1830,7 @@
       }
     },
     {
-      "id": "pt-lifecycle-62",
+      "id": "pt-lifecycle-67",
       "name": "Download signed record",
       "type": "n8n-nodes-base.convertToFile",
       "typeVersion": 1,
@@ -2229,6 +2327,46 @@
         [
           {
             "node": "Show fixes before sending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Show fixes before sending": {
+      "main": [
+        [
+          {
+            "node": "Prioritize fixes by owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prioritize fixes by owner": {
+      "main": [
+        [
+          {
+            "node": "Needs follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs follow-up": {
+      "main": [
+        [
+          {
+            "node": "Download follow-up CSV",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Download review CSV",
             "type": "main",
             "index": 0
           }
