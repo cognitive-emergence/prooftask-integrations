@@ -18,6 +18,11 @@ if(!['full','readiness-three-row'].includes(selectedCase))throw new Error('N8N_E
 
 const source = process.env.PROOFTASK_SOURCE_ROOT;
 const cli = process.env.N8N_CLI;
+const verifier = process.env.N8N_EXPORT_VERIFIER ?? 'bundled';
+if (!['bundled','source'].includes(verifier)) throw new Error('N8N_EXPORT_VERIFIER must be bundled or source.');
+if (verifier === 'source' && (!process.env.N8N_EXPORT_SDK || selectedCase !== 'full')) {
+  throw new Error('Source verifier requires the full scenario and N8N_EXPORT_SDK.');
+}
 if (!source || !cli) throw new Error('Set PROOFTASK_SOURCE_ROOT to a Prooftask checkout and N8N_CLI to the n8n 2.39.8 executable.');
 const load = path => import(pathToFileURL(resolve(source, path)).href);
 const [{ PilotStore, PilotService, authorityScopesForRole, createPilotServer }, { AgentWorkflows }, { supplierDesignation }, { testTerms }] = await Promise.all([
@@ -248,13 +253,15 @@ try {
   if(process.env.N8N_EXPORT_SDK) {
     const {SDK_VERSION,verifyRecordOffline}=await import(pathToFileURL(resolve(process.env.N8N_EXPORT_SDK)).href);
     assert.equal(SDK_VERSION,'0.1.4');
-    const verify=record=>verifyRecordOffline({record,trust:service.historyTrust()});
+    // Choose before verification. A failed result must never trigger fallback to another verifier.
+    const verifierPath = verifier === 'source' ? resolve(source, 'scripts/verify-conformity.mjs') : undefined;
+    const verify=record=>verifyRecordOffline({record,trust:service.historyTrust(),verifierPath});
     const verified=await verify(file);
-    assert.equal(verified.exitCode,0);assert.equal(verified.report.conformity.closure,'COMPLETE');
+    assert.equal(verified.exitCode,0,verifier + ' verifier rejected the export: ' + JSON.stringify(verified.report.reasonCodes));assert.equal(verified.report.conformity.closure,'COMPLETE');
     const altered=structuredClone(file);
     altered.record.files.find(entry=>entry.path==='record.sd-jwt').data=Buffer.from('changed').toString('base64url');
     assert.notEqual((await verify(altered)).exitCode,0);
-    console.log('PASS downloaded n8n binary: SDK '+SDK_VERSION+' '+verified.outcome+', closure COMPLETE; tampering rejected.');
+    console.log('PASS downloaded n8n binary: '+verifier+' verifier, SDK '+SDK_VERSION+' '+verified.outcome+', closure COMPLETE; tampering rejected.');
   }
   console.log('PASS record export: default zero requests; enabled one issued file for the exact corrected job.');
   agents.revoke(supplier, grant.grant.id);

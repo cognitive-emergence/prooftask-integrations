@@ -86,7 +86,7 @@ Import the [current workflow JSON](delivery-lifecycle.json). Signed record expor
 
 Open **Sync · Status sync complete** in the current execution. On an exported item, download the **record** binary as `prooftask-record-<job ID>.json`. The file contains the issuer’s signed record and status. Save it to an authorized destination during the run. The workflow sends only the usual review fields to Sheets and keeps the file out of Slack. Set the switch back to false for ordinary syncs.
 
-A completed buyer review can precede issuance. An accepted row with `NOT_ISSUED` has no file yet. `EXPORT_FAILED` means the request failed, and `INVALID_RESPONSE` means the returned file could not be matched to that reviewed version. The status writeback completes before export. Check the project or the scoped credential and repeat sync when ready. Export only reads the record. The SDK can verify the downloaded JSON offline using an independently trusted issuer key.
+A completed buyer review can precede issuance. An accepted row with `NOT_ISSUED` has no file yet. `EXPORT_FAILED` means the request failed, and `INVALID_RESPONSE` means the returned file could not be matched to that reviewed version. The status writeback completes before export. Check the project or the scoped credential and repeat sync when ready. Export only reads the record. For offline checks, use an independently trusted issuer key and a verifier that supports the issued record format. The verifier bundled with SDK 0.1.4 rejects newer records with `UNSUPPORTED_SD_JWT_TYPE`. Keep that result unverified. Check the issuer and verifier version before making a new verification attempt. A successful download alone cannot establish authenticity.
 
 ## Controlled three-row readiness case
 
@@ -139,5 +139,7 @@ N8N_PROVIDER_TRANSPORT=native PROOFTASK_SOURCE_ROOT=/path/to/prooftask N8N_CLI=/
 ```
 
 To check the downloaded file with SDK 0.1.4 as part of the full run, install `@prooftask/sdk@0.1.4` in a test directory and set `N8N_EXPORT_SDK` to the absolute path of its `dist/index.js`. The runner sends the finished binary to a local test receiver and checks it against the fixture issuer key.
+
+For the current record format, set `N8N_EXPORT_VERIFIER=source` alongside `N8N_EXPORT_SDK` in the full run. This explicitly selects `scripts/verify-conformity.mjs` from the same trusted ProofTask checkout that runs the isolated service. The default, `bundled`, tests the verifier shipped with the SDK. There is no automatic fallback. Both paths require complete closure and must reject a tampered file. A verdict of `VERIFIED_WITH_LIMITATIONS` still requires reading the limitations in the report.
 
 That harness reads the exported JSON, replaces Google Sheets/Slack transport only in a disposable copy, imports it into an isolated n8n database and checks preparation, feedback, retries, approval blocking, saved-job submission/replay, automatic pending-status writeback, correction with a new saved delivery, exact acceptance and revoked readback against the actual isolated ProofTask API. It reports the original export digest. It cannot establish real Google/Slack OAuth or destination writes.
