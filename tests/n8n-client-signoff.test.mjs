@@ -445,3 +445,15 @@ test('the notice workflows carry one locale setting (default en) and pass it wit
   const out = new Function('$', '$input', '$getWorkflowStaticData', code)($, { all: () => [reviewView('REQUEST_CHANGES')] }, () => memory);
   assert.equal(out.length, 1); assert.equal(out[0].json.locale, 'ja'); assert.match(out[0].json.text, /変更を依頼しました/);
 });
+
+// BC-4 (#870 retest): no repeated words in a waiting notice or the Spanish termination headline.
+test('a waiting notice says "no decision yet" once, and the es termination headline does not repeat itself', () => {
+  for (const locale of ['en', 'zh-CN', 'ja', 'ko', 'ar', 'es', 'pt-BR']) {
+    const waiting = decisionNotice(projectId, { statusCode: 200, body: [job()] }, view('SUBMITTED'), undefined, locale);
+    assert.equal(waiting.status, 'WAITING_FOR_CLIENT');
+    for (const phrase of ['No decision yet.', '尚无决定。', 'まだ判断はありません。', '아직 결정이 없습니다.', 'لا يوجد قرار بعد.', 'Todavía no hay decisión.', 'Ainda não há decisão.'])
+      assert.ok(!waiting.text.includes(phrase), locale + ': the decision line already says there is no decision');
+  }
+  const ended = decisionNotice(projectId, { statusCode: 200, body: [terminatedJob()] }, view('TERMINATED', { view: { recordIssuance: { state: 'ISSUED', outcome: 'TERMINATED', terminationBasis: 'MUTUAL', continuation: 'ISSUED' } } }), undefined, 'es');
+  assert.equal(ended.status, 'TERMINATED'); assert.match(ended.text, /terminó\./); assert.doesNotMatch(ended.text, /terminó \(terminado\)/);
+});

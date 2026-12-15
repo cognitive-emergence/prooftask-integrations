@@ -342,7 +342,7 @@ export function decisionNotice(projectId, jobsResponse, projectResponse, baseUrl
       whyStep: 'La entrega guardada devolvió un siguiente paso no admitido ({step}).',
       head: { ACCEPTED: '{client} aceptó la entrega de {title}.', CHANGES_REQUESTED: '{client} solicitó cambios en {title}.', EVIDENCE_REQUESTED: '{client} solicitó más pruebas sobre {title}.',
         REJECTED: '{client} rechazó la entrega de {title}.', WAITING_FOR_CLIENT: 'La entrega de {title} está a la espera de la decisión del comprador.', WAIT_FOR_HUMAN: 'Una persona debe actuar en {title}.',
-        TERMINATED: 'El acuerdo de {title} terminó (terminado).', REVIEW_NEEDED: 'El proyecto {title} necesita su revisión (estado {state}).' },
+        TERMINATED: 'El acuerdo de {title} terminó.', REVIEW_NEEDED: 'El proyecto {title} necesita su revisión (estado {state}).' },
       follow: { ACCEPTED: 'Esta decisión se aplica exactamente a esta entrega. La aceptación no es un pago, y el registro firmado se emite por separado.',
         CHANGES_REQUESTED: 'Corrija lo que indicó el comprador y vuelva a ejecutar el formulario de aprobación para el mismo proyecto: la revisión queda vinculada a esta solicitud.',
         EVIDENCE_REQUESTED: 'Agregue las pruebas que indicó el comprador y vuelva a ejecutar el formulario de aprobación para el mismo proyecto: la revisión queda vinculada a esta solicitud.',
@@ -435,7 +435,9 @@ export function decisionNotice(projectId, jobsResponse, projectResponse, baseUrl
   const text = ['ProofTask: ' + headline, ...(status === 'TERMINATED' && basis ? [basis] : []),
     status === 'TERMINATED' && !decision ? fmt(S.lastDelivery, { job: job.id.slice(-8), submission: current.submissionId })
       : fmt(S.decisionLine, { decision: decision ? S.decisions[decision] || decision : S.noDecision, job: job.id.slice(-8), submission: current.submissionId }),
-    ...(review ? [fmt(S.comment, { comment: iso(review.reason) }), ...lines] : decision && status !== 'TERMINATED' ? [S.noComments] : []), ...(final ? [recordLine] : []), fmt(S.project, { url }), S.follow[status]].join('\n');
+    ...(review ? [fmt(S.comment, { comment: iso(review.reason) }), ...lines] : decision && status !== 'TERMINATED' ? [S.noComments] : []), ...(final ? [recordLine] : []), fmt(S.project, { url }),
+    // The decision line already says there is no decision yet; do not say it twice (BC-4).
+    ...(status === 'WAITING_FOR_CLIENT' && !decision ? [] : [S.follow[status]])].join('\n');
   return { ...base, status, accepted, notify: status !== 'WAITING_FOR_CLIENT', key: [projectId, job.id, status, current.reviewId || '', ...(final && recordState ? [recordState] : [])].join(':'), url, jobId: job.id, requestId: job.requestId || null,
     submissionId: current.submissionId, reviewId: current.reviewId || null, decision, state: terminated ? 'TERMINATED' : current.state, recordIssuance: final ? recordState : null, observedAt: current.observedAt || null, subject: 'ProofTask: ' + headline, text };
 }
