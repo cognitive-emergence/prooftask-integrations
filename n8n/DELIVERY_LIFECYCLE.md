@@ -22,6 +22,17 @@ Import the workflow and leave **Configuration → operation** on **demo**. Run i
 | client-43-v1 | FIX_INPUT | Supply an original HTTPS reference with matching file metadata. |
 | client-44-v1 | RECONCILE | Recover the original request and its ID together. Generating a new ID could duplicate a job after a timeout. |
 
+### Hand off the work
+
+Open **Binary** on **Download follow-up CSV** and **Download review CSV**. The demo produces two files.
+
+* In `delivery-follow-up.csv`, Operations gets the interrupted request first, then the delivery author gets the missing reference. Recover the saved request before retrying and ask for the original file before preparing the incomplete row.
+* In `delivery-review.csv`, the reviewer gets one candidate. Confirm the actual files, client criteria and project access. The sheet flag records whether the row was marked YES. A candidate may still be on hold.
+
+With your own data, both files are optional. An empty branch produces no file. **Item** counts returned rows starting at 1. **Task** prefixes the text ID with “Task ” to preserve values such as 001 or -123 when opened in a spreadsheet. Keep both files internal. They omit material links, frozen requests and job credentials. Never import them over the original queue.
+
+Try copying a row in a test sheet. One duplicate ID moves every row to follow-up. Resolve the duplicate against the originals and rerun the audit. The corrected candidates return to review. No CSV approves or submits a job.
+
 The demo branch does not call another service. To check a real queue, set **operation** to **audit**, enter the spreadsheet ID and numeric tab ID, and connect **Read queue without changing it** to Google Sheets. Only a read is performed. No reminders, cell updates or ProofTask requests run on that path. Keep the results inside the authorized team.
 
 Audit checks the format of up to 200 rows, including rows on hold. A duplicate or invalid task ID flags the entire queue with FIX_IDS_FIRST. A saved request can be retried with its existing ID. A saved job can resume internal review. An already notified job should go to sync. Inspect Slack history before retrying any uncertain notification. The audit cannot check file contents, current permissions or buyer decisions.

@@ -50,7 +50,7 @@ Or import [n8n/discover-templates.json](n8n/discover-templates.json) into n8n an
 | Prepare a client delivery job | Use an existing authorized project and [n8n setup](n8n/README.md); preparation saves a job before any send |
 | Evaluate adoption for your service team | Read the [provider guide](providers/README.md) |
 
-The n8n workflow has three manual modes. `prepare` saves a job and sends an internal Slack reminder. After checking the original files, the operator uses `submit` to send that exact job. The buyer reviews it in ProofTask. Run `sync` to write the latest outcome to the original row, including requests for corrections. If the workflow cannot verify a status, the row shows `UNKNOWN`.
+Start with `demo` for fictional deliveries or `audit` for a read-only check of your sheet. Download separate CSV lists for follow-up and review. `prepare` saves a job and sends an internal Slack reminder. After checking the original files, the operator uses `submit` to send that exact job. The buyer reviews it in ProofTask. Run `sync` to write the latest outcome to the original row, including requests for corrections. If the workflow cannot verify a status, the row shows `UNKNOWN`.
 
 ## Choose an integration
 
