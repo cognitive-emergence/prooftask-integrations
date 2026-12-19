@@ -2,9 +2,11 @@
 
 Dependency-free Node.js 24+ stdio adapter for delivery agreements, client acceptance and verifiable records.
 
-Public hosted discovery is **free**: no credential is needed for `getAgentCapabilities`, `searchPublicSpecifications` or `getPublicSpecification`. Issued records and signing services have separate [product pricing](https://prooftask.com/pricing).
+With this local adapter, public discovery is **free**. No credential is needed for `getAgentCapabilities`, `searchPublicSpecifications` or `getPublicSpecification`. Issued records and signing services have separate [product pricing](https://prooftask.com/pricing).
 
 [中文入口与验收清单](https://prooftask.com/zh) · [n8n handover](https://prooftask.com/guides/n8n-handover-checklist) · [AI support acceptance](https://prooftask.com/guides/ai-chatbot-acceptance) · [Project handover](https://prooftask.com/guides/project-handover-checklist)
+
+For Streamable HTTP, use `https://prooftask.com/mcp/public` with `findTemplates` and `getTemplate`. The [hosted quickstart](https://github.com/cognitive-emergence/prooftask-integrations/blob/main/agent/QUICKSTART.md) shows the different argument format.
 
 ## Bitcoin time proof
 
@@ -95,11 +97,11 @@ The second command makes anonymous production reads: search, exact version/diges
 Clients supporting Streamable HTTP can connect without installing the adapter:
 
 ```json
-{"mcpServers":{"prooftask-public":{"url":"https://prooftask-public-mcp-production.up.railway.app/mcp"}}}
+{"mcpServers":{"prooftask-public":{"url":"https://prooftask.com/mcp/public"}}}
 ```
 
-This endpoint exposes only `getAgentCapabilities`, `searchPublicSpecifications` and `getPublicSpecification`. It needs no credential and cannot access private projects or perform business writes. See the [remote service guide](https://github.com/cognitive-emergence/prooftask-integrations/blob/main/remote/README.md).
+Use `findTemplates` with `{"query":"n8n workflow handover"}`, then pass the returned slug and version to `getTemplate`. This public endpoint also exposes `getResultStatus` and `getTrustBundle`. Project access requires [separate authorization](https://prooftask.com/developers/verifiable-acceptance/mcp).
 
-The npm adapter remains local stdio. Private project access requires the separate scoped Agent connection described above; the public endpoint does not provide hosted private access or remote authorization.
+The [legacy three-tool gateway](https://github.com/cognitive-emergence/prooftask-integrations/blob/main/remote/README.md) still uses `getAgentCapabilities`, `searchPublicSpecifications` and `getPublicSpecification`. Check the tool names when you migrate.
 
 Version 0.1.1 retains its earlier export-redaction behavior; upgrading source files does not repair an installed copy. Install the intended exact version and verify its contents. The official MCP Registry uses an independently versioned server record; check its current entry for metadata versions. The website's downloadable catalog may differ from the npm distribution during release.

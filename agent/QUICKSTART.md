@@ -1,6 +1,22 @@
-# First successful Agent call
+# Get a client approval template with MCP
 
-Requires Node.js 24+. Start without an account or credential.
+## Try the hosted service
+
+Run this from the repository root with Node.js 24 or later. No installation, account or token is needed.
+
+```sh
+node agent/check-hosted.mjs website
+```
+
+Choose `website`, `chatbot`, `software` or `n8n`. The [example](check-hosted.mjs) reads the official Registry listing, checks the endpoint, initializes MCP, checks read-only capabilities, calls `findTemplates` and pins `getTemplate` to the returned version. It prints a link and checks that both reads report the same digest. This identifies a template. The buyer still decides whether to accept a delivery.
+
+For a client with HTTP support, add a Streamable HTTP server at `https://prooftask.com/mcp/public`. No headers with credentials are required. Try the [client sign-off skill](../skills/client-sign-off/SKILL.md) with this request.
+
+> Look up a website handover template. Build 42 submitted the contact form, but the buyer received no email. List what to fix and what evidence would close the issue. Make no changes.
+
+Keep private files and project identifiers out of public queries. To run an authorized review, use the [OAuth walkthrough](https://prooftask.com/developers/verifiable-acceptance/mcp).
+
+## Existing stdio clients
 
 The local MCP adapter supports an optional Bitcoin time proof in version 0.1.4.
 
