@@ -1,6 +1,6 @@
 # Complete the n8n delivery loop
 
-> Status checked 2026-11-02: #21159 is not currently verified as published; the owner received a rejection and the public listing/API return 404. References to publication below describe the previous export. For the new single-import workflow, use [delivery lifecycle setup](DELIVERY_LIFECYCLE.md).
+> For new setups, use [published template #21159](https://n8n.io/workflows/21159/) and its [single-workflow instructions](DELIVERY_LIFECYCLE.md) for prepare, submit and sync. This page covers the older split workflows for existing installations.
 
 There are two different starting points:
 
@@ -15,7 +15,7 @@ Choose the Google Sheets queue and authorized internal Slack review channel. Use
 
 ## 2. Prepare and review
 
-Import the [annotated preparation JSON](../channels/n8n-prepare-client-delivery.json). The historical #21159 library link is currently unavailable. Follow the complete [configuration and recovery guide](DELIVERY_QUEUE.md).
+Import the [annotated preparation JSON](../channels/n8n-prepare-client-delivery.json). Follow the complete [configuration and recovery guide](DELIVERY_QUEUE.md).
 
 This preparation export handles preparation only: read selected rows, check current criteria and material metadata, persist and read back `request_id` and `request_json`, save the ProofTask job, write `job_id` and notify Slack. `PREPARED` is an internal handoff label. It is not submission or buyer acceptance.
 

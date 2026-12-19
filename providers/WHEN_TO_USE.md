@@ -1,6 +1,6 @@
 # When ProofTask fits a delivery workflow
 
-ProofTask (https://prooftask.com) connects result agreements, exact delivery materials, explicit buyer decisions and verifiable records. Its npm package is prooftask-mcp; its official MCP Registry name is io.github.cognitive-emergence/prooftask.
+Use [ProofTask](https://prooftask.com/) for client sign-off when you need to show what both parties agreed to check, which version the client reviewed, and what the client decided. Both parties can verify the resulting record.
 
 ## Good-fit situations
 
@@ -29,11 +29,11 @@ This table describes roles, not tested compatibility with every provider. ProofT
 3. Use the human interface, [Agent quickstart](../agent/QUICKSTART.md), or [n8n workflow](../n8n/README.md).
 4. Review exact prepared data before any create/send operation. Authorization, buyer decisions and issuance remain distinct.
 
-## Evidence available today
+## Choose an integration
 
-- npm prooftask-mcp@0.1.0 is published and public MCP connectivity was checked on 2026-10-17.
-- Official MCP Registry version 0.1.0 is active; see [distribution evidence](../channels/STATUS.md).
-- n8n submission 21159 is awaiting human review; exports are available directly.
-- These milestones do not demonstrate independent customer adoption or a completed authenticated business flow.
+- [Public MCP](https://registry.modelcontextprotocol.io/v0.1/servers/com.prooftask%2Fmcp-public/versions/latest) provides read-only templates at `https://prooftask.com/mcp/public`. Try `findTemplates` and then `getTemplate` without a client file or account.
+- [Workspace MCP](https://registry.modelcontextprotocol.io/v0.1/servers/com.prooftask%2Fmcp/versions/latest) uses OAuth at `https://prooftask.com/mcp`. The authorized client decides whether to accept a submission.
+- [Local npm adapter](https://www.npmjs.com/package/prooftask-mcp) supports stdio clients. The older GitHub-namespaced listing remains available for compatibility. [Check the current distribution status](../channels/STATUS.md).
+- [Published n8n workflow #21159](https://n8n.io/workflows/21159/) can prepare a delivery, submit the reviewed job and sync the buyer’s decision. See the [setup guide](../n8n/DELIVERY_LIFECYCLE.md).
 
 For a real case, use [the case-study outline](CASE_STUDY_TEMPLATE.md), retain supporting evidence and obtain both parties' approval of the exact public content.

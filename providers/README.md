@@ -1,6 +1,11 @@
-# Add a reviewable handover to your service
+# Client sign-off for AI and automation projects
 
-For automation consultants, CRM implementers and AI customer-support delivery teams.
+Use ProofTask to agree on the checks before delivery, show evidence for the exact version and keep a verifiable record of the client’s decision.
+
+## Try a client review
+
+- **AI customer support.** In the [five-step example](https://prooftask.com/example?utm_source=partner&utm_campaign=provider_integrations), the supplier documents eight of ten handoffs. The client asks for two missing test records and accepts submission v2 after checking them. The agent build stays at v1. The example is fictional and unsigned. [Adapt the chatbot checklist](https://prooftask.com/guides/ai-chatbot-acceptance).
+- **n8n automation.** [Replay both workflow versions](../n8n/examples/client-signoff/README.md) and check the signed demo record offline. The client requests a fix for a duplicate ticket and accepts only the corrected version. [Use the published template](https://n8n.io/workflows/21159/) to manage review jobs from Google Sheets and Slack.
 
 ## Material you can reuse
 
@@ -14,7 +19,7 @@ Use the [client delivery checklist](DELIVERY_CHECKLIST.md) in your project docum
 4. The authorized buyer accepts, rejects, requests changes or requests missing evidence.
 5. Export the issued record when available. Track payment separately.
 
-Start with the [service provider guide](https://prooftask.com/for-providers?utm_source=partner&utm_campaign=provider_integrations). Review [service availability and pricing](https://prooftask.com/pricing) before promising signing or other paid services to a customer.
+Review [service availability and pricing](https://prooftask.com/pricing) before promising signing or other paid services to a customer.
 
 ## Next delivery
 

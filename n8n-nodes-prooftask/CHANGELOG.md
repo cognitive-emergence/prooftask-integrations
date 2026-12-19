@@ -2,7 +2,7 @@
 
 ## 0.2.0
 
-Not yet published to npm (npm holds 0.1.1). From this version the `n8n-nodes-prooftask` directory of
+Published on [npm](https://www.npmjs.com/package/n8n-nodes-prooftask/v/0.2.0). From this version the `n8n-nodes-prooftask` directory of
 prooftask-integrations is the single publishing source; it replaces the 0.1.1 TypeScript scaffold built with
 `@n8n/node-cli`. The package is plain CommonJS with no build step, and `npm run release` type-checks and publishes
 with provenance.

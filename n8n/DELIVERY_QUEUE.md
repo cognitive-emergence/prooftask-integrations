@@ -1,6 +1,6 @@
 # Prepare client delivery reviews from Google Sheets
 
-> Status checked 2026-11-02: #21159 is not currently verified as published; the owner received a rejection and the public listing/API return 404. References to publication below describe the previous export. For the new single-import workflow, use [delivery lifecycle setup](DELIVERY_LIFECYCLE.md).
+> For new setups, use [published template #21159](https://n8n.io/workflows/21159/) and its [single-workflow instructions](DELIVERY_LIFECYCLE.md) for prepare, submit and sync. This page covers the older split workflows for existing installations.
 
 For automation consultants who keep a delivery checklist in Google Sheets and need to hand the actual materials to a responsible reviewer. This template reads the queue, identifies missing input, checks the current agreed criteria in ProofTask, saves a delivery job, writes the job ID back and posts an internal Slack reminder.
 

@@ -1,17 +1,21 @@
 # Distribution status
 
-n8n and the hosted MCP registry entries were checked on 2026-11-24. Other observations carry their own dates.
+n8n and the hosted MCP registry entries were checked on 2026-12-19. Other observations carry their own dates.
 
 | Channel | Verified state |
 | --- | --- |
 | GitHub | Public integration repository with MCP adapter, n8n preparation/submission/status examples and provider guidance |
 | npm | Local adapter release source: `prooftask-mcp@0.1.4`. [Check the exact npm version](https://www.npmjs.com/package/prooftask-mcp/v/0.1.4). The 0.1.2 installation evidence is retained below. |
-| Official MCP Registry | The hosted [public service](https://registry.modelcontextprotocol.io/v0.1/servers/com.prooftask%2Fmcp-public/versions/latest) and [OAuth service](https://registry.modelcontextprotocol.io/v0.1/servers/com.prooftask%2Fmcp/versions/latest) were active at 2.0.0 on November 24. Check the linked live listings for current versions. The older `io.github.cognitive-emergence/prooftask` entry is active at 0.1.4 and references npm 0.1.1. |
+| Official MCP Registry | The hosted [public service](https://registry.modelcontextprotocol.io/v0.1/servers/com.prooftask%2Fmcp-public/versions/latest) and [OAuth service](https://registry.modelcontextprotocol.io/v0.1/servers/com.prooftask%2Fmcp/versions/latest) were active at 2.0.2 on December 19, 2026. Check the linked live listings for current versions. The older `io.github.cognitive-emergence/prooftask` entry is active at 0.1.4 and references npm 0.1.1. |
 | n8n | [Workflow #21159](https://n8n.io/workflows/21159/) is public. The [template API](https://api.n8n.io/templates/workflows/21159) reports `published` and serves the workflow with prepare, submit and sync modes. See the [setup guide](../n8n/DELIVERY_LIFECYCLE.md) for Google Sheets and Slack credentials and live acceptance checks. |
 | Service providers | Public onboarding guidance; no outreach or adoption claimed |
 | Public customer cases | Requires real projects and bilateral approval |
 
-## npm publication and installed-bin verification — 2026-11-06
+## Historical checks
+
+The observations below apply to their original dates. Use the table above for current installation options.
+
+### npm publication and installed-bin verification — 2026-11-06
 
 The public npm registry serves `prooftask-mcp@0.1.2`. Its 25,412-byte tarball has SHA256 `9f35d6c1cef5a563057bedcc564290b687e0d862a8663805234cb15cc9d8a70e`; its registry SHA512 integrity and all five package files match the reviewed artifact. A fresh anonymous `npm install --ignore-scripts` and the npm-created executable passed initialization, the 45-tool catalog / 23 default read-only inventory, public capabilities, template search, exact-version/digest reads and local credential-required rejection. No private writes, grants, signing or payments were performed.
 
