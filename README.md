@@ -1,6 +1,29 @@
-# ProofTask integrations
+# ProofTask integrations for client sign-off
 
-ProofTask helps a service team and its client agree on what counts as done and keep a record of which delivery the client accepted. This repository connects that review to a Google Sheets queue, Slack, n8n and agent clients.
+Get a client to review a specific version of a website, software release, AI agent or n8n workflow. Agree on checks, request revisions and keep a verifiable record of the buyer’s decision.
+
+## Give an agent a review task
+
+Read the [client sign-off skill](skills/client-sign-off/SKILL.md) before installing it in your project.
+
+```sh
+npx skills add cognitive-emergence/prooftask-integrations --skill client-sign-off
+```
+
+Try this with a [public MCP connection](#try-the-public-mcp-server-in-vs-code), or use the public API in the skill.
+
+> I built an n8n invoicing workflow. Replaying one event created two invoice drafts. Find a handover checklist and draft a revision request. Keep it local.
+
+A useful response identifies the duplicate, asks for a fix and specifies how the buyer can retest. It leaves approval open. The skill grants no project access.
+
+| Task | Where to start |
+| --- | --- |
+| Choose a client sign-off tool | [Compare forms, comments and versioned decisions](https://prooftask.com/answers/client-sign-off-tool) |
+| Try an MCP server for client approval | [Review a website build](https://prooftask.com/answers/client-approval-mcp) or [run the anonymous check](agent/QUICKSTART.md) |
+| Verify an AI agent’s work | [Check the destination](https://prooftask.com/answers/verify-ai-task) and [measure response time and cost](https://prooftask.com/answers/chatbot-latency-cost) |
+| Integrate the acceptance API | [Collect a decision on one file version](https://prooftask.com/answers/client-approval-api) |
+
+## Follow a delivery
 
 - **See a review from both sides.** An AI support agent passes 38 of 40 questions, but two handoff records are missing. Follow the buyer’s request through to the exact revision they accept. [Open the public example (no account needed)](https://prooftask.com/example?utm_source=partner&utm_campaign=github_integrations)
 - **Try the n8n template.** Prepare a delivery from a Google Sheets row, notify your team in Slack, then submit the reviewed version and sync the buyer’s decision back to that row. [Import the team workflow](n8n/delivery-lifecycle.json) · [Setup guide and sample queue](n8n/DELIVERY_LIFECYCLE.md#configure-once)
@@ -21,7 +44,7 @@ In chat, try “Find the customer-support AI template. Open the exact version yo
 
 Start with an [n8n handover](https://prooftask.com/guides/n8n-handover-checklist), [AI customer-support acceptance](https://prooftask.com/guides/ai-chatbot-acceptance), or [software/project handover](https://prooftask.com/guides/project-handover-checklist). [中文交付指南](https://prooftask.com/zh) provides the same public starting points in Chinese. The canonical product is **prooftask.com**.
 
-For access to a private project, use the separately authorized connection described in the [ProofTask MCP guide](https://prooftask.com/developers/mcp.md). Issued Result Records and separately quoted signing services follow [current product pricing](https://prooftask.com/pricing).
+For a private project, connect to `https://prooftask.com/mcp` with OAuth. Review [the sandbox walkthrough](https://prooftask.com/developers/verifiable-acceptance/mcp) and the [official Registry entry for authorized work](https://registry.modelcontextprotocol.io/v0.1/servers/com.prooftask%2Fmcp/versions/latest). Issued Result Records and separately quoted signing services follow [current product pricing](https://prooftask.com/pricing).
 
 ## Use the local agent adapter
 

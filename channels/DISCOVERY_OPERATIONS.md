@@ -6,7 +6,9 @@
 | --- | --- | --- |
 | Google search | Public sitemap and existing scenario guides | Sitemap fetching repaired; indexing and search traffic require Search Console evidence |
 | GitHub | Repository README → public discovery or annotated n8n import | Public |
-| npm / MCP | Published package → client setup → public tools | v0.1.0 publicly installed and official Registry record active |
+| Hosted MCP | [Official public listing](https://registry.modelcontextprotocol.io/v0.1/servers/com.prooftask%2Fmcp-public/versions/latest) → Streamable HTTP → pinned template | Run `node agent/check-hosted.mjs chatbot` and record both versions |
+| Agent Skills | [Client sign-off](../skills/client-sign-off/SKILL.md) → public lookup → local review | Check the website copy with `node agent/check-skill.mjs` before release |
+| npm / stdio | Installed package → local client → public tools | Run `node agent/first-call.mjs` with the installed adapter path. The legacy Registry manifest has its own package pin |
 | n8n | Template 21159 → setup → authorized existing delivery | Published; complete setup/submission/result sync documented in [delivery loop](../n8n/DELIVERY_LOOP.md); live service acceptance remains separate |
 | Provider reuse | Provider guide → authorized real delivery | Guide public; adoption not established |
 

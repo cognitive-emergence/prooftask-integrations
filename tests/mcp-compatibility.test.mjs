@@ -146,7 +146,11 @@ test('packed 0.1.4 contains its runtime and starts from extracted files',()=>{
  const directory=mkdtempSync(join(tmpdir(),'prooftask-mcp-pack-'));
  try{
   const cwd=resolve('mcp');
-  const packed=JSON.parse(execFileSync('npm',['pack','--ignore-scripts','--json','--pack-destination',directory],{cwd,encoding:'utf8'}))[0];
+  const output=JSON.parse(execFileSync('npm',['pack','--ignore-scripts','--json','--pack-destination',directory],{cwd,encoding:'utf8'}));
+  // npm 12 keys pack reports by package name. Earlier clients returned a list.
+  assert.equal(Object.keys(output).length,1);
+  const packed=Array.isArray(output)?output[0]:output['prooftask-mcp'];
+  assert.equal(packed.name,'prooftask-mcp');
   assert.equal(packed.version,'0.1.4');
   assert.deepEqual(packed.files.map(f=>f.path).sort(),['CHANGELOG.md','README.md','agent-mcp-tools.json','agent-mcp.mjs','package.json'].sort());
   execFileSync('tar',['-xzf',join(directory,packed.filename),'-C',directory]);

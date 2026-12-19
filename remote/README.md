@@ -1,4 +1,8 @@
-# Public remote MCP gateway
+# Legacy public MCP gateway
+
+New clients can connect to `https://prooftask.com/mcp/public` for anonymous template discovery. [Run the hosted check](../agent/QUICKSTART.md) before migrating. Replace `searchPublicSpecifications` with `findTemplates` using a plain query string field, then pass the exact slug and version to `getTemplate`. Compare the returned digest. Existing clients can keep the older three-tool endpoint below.
+
+## Earlier deployment observation
 
 This source implements anonymous Streamable HTTP discovery using the official MCP SDK. It has passed an official SDK client handshake, tool listing and invocation test against a local HTTP server. The hosted endpoint is `https://prooftask-public-mcp-production.up.railway.app/mcp`. On 2026-11-04 its health endpoint reported `ok`, exactly three public tools, `privateTools:false`, commit `cee21fd6f357a218f948470347d0815fb1685fa4` and deployment `57864952-bdae-4f3d-bb4d-af19f923a5ae`. That observation predates this source fix; verify the deployed commit after rollout.
 
@@ -21,7 +25,7 @@ Production uses `remote/Dockerfile`, which copies the source adapter/catalog rat
 
 The site exposes a separately versioned task-level MCP interface. This gateway preserves catalog-v1's three public discovery routes. Treat their schemas as distinct contracts; a future migration requires explicit compatibility tests and coordinated release verification.
 
-Private remote tool access is a later milestone. Existing device-style Agent authorization is not an OAuth authorization server. Implement and validate standard remote authorization separately, preserving workspace isolation, exact grants, expiry/revocation and human decision boundaries. Never forward a general browser session or shared server token to make private remote calls work.
+This gateway serves only public data. Authorized project work uses the [separate OAuth server](https://prooftask.com/developers/verifiable-acceptance/mcp). Never forward workspace credentials, browser sessions or tokens to the legacy gateway.
 
 ## Commercial integration acceptance
 
