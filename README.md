@@ -1,6 +1,8 @@
 # ProofTask integrations for client sign-off
 
-Get a client to review a specific version of a website, software release, AI agent or n8n workflow. Agree on checks, request revisions and keep a verifiable record of the buyer’s decision.
+ProofTask helps clients sign off on a specific delivery. Agree on the checks before delivery. Review the evidence for each version. Keep a verifiable record of the client’s decision.
+
+[See how a client reviews an AI chatbot](https://prooftask.com/example) or [start a client handover](providers/README.md) for a website, software release or n8n workflow.
 
 ## Give an agent a review task
 
