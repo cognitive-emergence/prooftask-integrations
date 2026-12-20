@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "prooftask": {
+      "type": "http",
+      "url": "https://prooftask.com/mcp/public"
+    }
+  }
+}

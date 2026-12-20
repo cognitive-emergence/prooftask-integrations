@@ -1,0 +1,23 @@
+{
+  "name": "prooftask",
+  "version": "1.0.0",
+  "description": "Draft client acceptance tests, check delivery evidence against agreed criteria and plan retests for specific versions.",
+  "author": {
+    "name": "ProofTask",
+    "email": "support@prooftask.com",
+    "url": "https://prooftask.com"
+  },
+  "homepage": "https://prooftask.com",
+  "repository": "https://github.com/cognitive-emergence/prooftask-integrations",
+  "license": "MIT",
+  "keywords": [
+    "acceptance",
+    "handoff",
+    "automation",
+    "evidence",
+    "retesting"
+  ],
+  "displayName": "ProofTask",
+  "privacyPolicyUrl": "https://prooftask.com/privacy",
+  "icon": "./.claude-plugin/icon.png"
+}
