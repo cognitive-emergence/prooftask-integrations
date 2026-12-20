@@ -12,9 +12,9 @@ Read the [client sign-off skill](skills/client-sign-off/SKILL.md) before install
 npx skills add cognitive-emergence/prooftask-integrations --skill client-sign-off
 ```
 
-Try this with a [public MCP connection](#try-the-public-mcp-server-in-vs-code), or use the public API in the skill.
+The skill works offline using the supplied agreement, evidence and four built-in checklists. For optional research outside the review, see the [public MCP quickstart](agent/QUICKSTART.md). Use a generic query without client data. Review any suggested criteria with the parties before adding them to the agreement.
 
-> I built an n8n invoicing workflow. Replaying one event created two invoice drafts. Find a handover checklist and draft a revision request. Keep it local.
+> I built an n8n invoicing workflow. Replaying one event created two invoice drafts. The agreement allows only one draft per event. Use the built-in checklist and draft a revision request. Keep it local.
 
 A useful response identifies the duplicate, asks for a fix and specifies how the buyer can retest. It leaves approval open. The skill grants no project access.
 

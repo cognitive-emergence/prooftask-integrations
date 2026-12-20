@@ -38,7 +38,10 @@ test('anonymous example reads only a pinned template through the official hosted
   assert.equal(result.digest,'fixture');
   assert.deepEqual(calls,['registry','initialize','notifications/initialized','tools/list','findTemplates','getTemplate']);
   const skill = readFileSync(new URL('../skills/client-sign-off/SKILL.md',import.meta.url),'utf8');
-  assert.ok(skill.startsWith('---\nname: client-sign-off\ndescription: ') && skill.includes(endpoint));
+  assert.ok(skill.startsWith('---\nname: client-sign-off\ndescription: '));
+  const guide = readFileSync(new URL('../agent/QUICKSTART.md',import.meta.url),'utf8');
+  assert.ok(guide.includes(endpoint), 'The optional hosted example must document the checked endpoint');
+  assert.doesNotMatch(skill, /https?:\/\/|findTemplates|getTemplate|\]\(/i, 'Offline review must not depend on a remote template or another file');
 });
 
 test('stop before unexpected destinations, capabilities, private input or changed versions',async()=>{
