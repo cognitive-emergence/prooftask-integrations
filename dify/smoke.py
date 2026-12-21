@@ -1,7 +1,9 @@
 """From dify/prooftask run PYTHONPATH=. python ../smoke.py with its requirements."""
 
 import json
+from unittest.mock import patch
 
+import httpx
 from main import plugin
 from tools.delivery_verification import DeliveryVerificationTool
 
@@ -27,3 +29,18 @@ for example in ["bad", "[]", '{"invented":"a"}']:
     except ValueError:
         continue
     raise AssertionError(example)
+
+# Keep the real version and both digest fields but change the evidence instruction.
+response = httpx.get(r["source"], timeout=15.0, follow_redirects=False)
+response.raise_for_status()
+data = response.json()
+data["template"]["criteria"][0]["evidenceRequired"] += " (changed)"
+with patch(
+    "httpx.get", return_value=httpx.Response(200, json=data, request=response.request)
+):
+    try:
+        invoke("{}")
+    except ValueError as exc:
+        assert "Pause review" in str(exc)
+    else:
+        raise AssertionError("Accepted changed content with copied digest fields")

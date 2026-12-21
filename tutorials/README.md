@@ -11,11 +11,11 @@ In the [ProofTask customer support example](https://prooftask.com/example), a su
 Use Python 3.12 from this directory. No account, model or credentials are needed. The public checklist is live. The two queue exports are fixtures.
 
 ```sh
-python -m pip install 'langgraph==1.3.5' 'httpx==0.29.0'
+python -m pip install 'langgraph==1.3.5' 'langchain-prooftask==0.1.1'
 python delivery_verification.py
 ```
 
-After printing the pinned handoff requirement, the graph returns:
+After verifying the template content and printing the handoff evidence requirement, the graph returns:
 
 ```text
 v1 HOLD #9 no evidence, #10 no evidence
@@ -28,7 +28,7 @@ To reproduce a false positive in a simple count check, assign `state["tickets"][
 
 ## Check the rest of the checklist
 
-Install [langchain-prooftask](../langchain) and run [checklist_graph.py](checklist_graph.py). The first run has a label for the answer report but lacks other references. The second run uses simulated labels for the required criteria. The tool fetches a fixed template and compares the labels locally. A label cannot establish that a file is correct.
+Using the same environment, run [checklist_graph.py](checklist_graph.py). The first run has a label for the answer report but lacks other references. The second run uses simulated labels for the required criteria. The tool fetches a fixed template and compares the labels locally. A label cannot establish that a file is correct.
 
 Route every candidate through the check. Provide reference labels from the actual run, outside model control. Enable optional criteria explicitly. Use a different check if the parties changed the template. For the handoff criterion, also inspect conversation links, ticket contents and whether the transfer happened in the same reply.
 
