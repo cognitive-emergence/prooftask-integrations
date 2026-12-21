@@ -1,6 +1,6 @@
 # Verifiable Acceptance for Human and AI Agent Work
 
-**ProofTask** · White paper · Edition 1.1 · 22 December 2026
+**ProofTask** · White paper · Edition 1.0 · 22 December 2026
 
 [Download PDF](verifiable-acceptance.pdf) · [Technical guide](https://prooftask.com/developers/verifiable-acceptance) · [Reproduce the example](https://github.com/cognitive-emergence/prooftask-integrations/tree/2a8222515341962cdc6e286dee24f3ecc39b5682/n8n/examples/client-signoff)
 
@@ -138,4 +138,4 @@ The example reports **VERIFIED_WITH_LIMITATIONS** and closure **COMPLETE**. Read
 
 Send reproducible differences to [ProofTask support](https://prooftask.com/support) with public test data only.
 
-**Suggested citation.** ProofTask (2026). *Verifiable Acceptance for Human and AI Agent Work*. White paper, edition 1.1. [Publication page](https://github.com/cognitive-emergence/prooftask-integrations/tree/main/whitepapers/verifiable-acceptance).
+**Suggested citation.** ProofTask (2026). *Verifiable Acceptance for Human and AI Agent Work*. White paper, edition 1.0. [Publication page](https://github.com/cognitive-emergence/prooftask-integrations/tree/main/whitepapers/verifiable-acceptance).
