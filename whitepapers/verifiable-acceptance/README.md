@@ -2,13 +2,15 @@
 
 **ProofTask** · White paper · Edition 1.0 · 22 December 2026
 
+Published by ProofTask. ProofTask is operated by Human Judgment Technology Services Limited, Hong Kong.
+
 [Download PDF](verifiable-acceptance.pdf) · [Technical guide](https://prooftask.com/developers/verifiable-acceptance) · [Reproduce the example](https://github.com/cognitive-emergence/prooftask-integrations/tree/2a8222515341962cdc6e286dee24f3ecc39b5682/n8n/examples/client-signoff)
 
 ## What does an approval cover?
 
 A buyer approves a delivery. The next day, the supplier replaces the file at the same link. The approval is genuine. Does it cover the new file?
 
-**An approval applies to the delivery identified in the decision, under the terms in force for that decision.** A shared link, a matching filename or a passing test cannot carry that approval forward on its own.
+**In this framework, an approval covers the delivery identified in the decision under the terms that applied at the time.** A shared link, a matching filename or a passing test cannot carry that approval forward on its own.
 
 > **Verifiable acceptance** is a process that lets an independent reviewer check which terms applied to a delivery, what evidence supported the review and what the accepting party decided about that specific submission.
 
@@ -116,7 +118,7 @@ Agree on custody and retention before handover. A digest cannot recover a missin
 
 ## Reproduction and technical references
 
-The framework above is independent of any vendor. This appendix documents one implementation. The example uses test identities, a local issuer and the issuer’s clock. Its trust file applies only to this demonstration.
+ProofTask proposes this framework for use across systems. This appendix describes one implementation. The example uses test identities, a local issuer and the issuer’s clock. Its trust file applies only to this demonstration.
 
 ### Reproduce the two-revision case
 
