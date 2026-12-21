@@ -1,0 +1,35 @@
+version: 0.0.1
+type: plugin
+author: yuqiang-wang
+name: prooftask
+label:
+  en_US: ProofTask
+  zh_Hans: ProofTask 交付验收
+description:
+  en_US: Check delivery evidence coverage against versioned ProofTask templates before human review.
+  zh_Hans: 按固定版本的 ProofTask 模板检查交付材料是否齐全，供人工验收。
+icon: icon.svg
+resource:
+  memory: 268435456
+  permission:
+    tool:
+      enabled: true
+plugins:
+  tools:
+    - provider/prooftask.yaml
+meta:
+  version: 0.0.1
+  arch:
+    - amd64
+    - arm64
+  runner:
+    language: python
+    version: "3.12"
+    entrypoint: main
+created_at: 2026-12-21T05:00:00Z
+privacy: PRIVACY.md
+repo: https://github.com/cognitive-emergence/prooftask-integrations
+contact: support@prooftask.com
+network:
+  domains:
+    - prooftask.com

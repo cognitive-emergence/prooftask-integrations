@@ -1,0 +1,17 @@
+identity:
+  author: yuqiang-wang
+  name: prooftask
+  label:
+    en_US: ProofTask
+    zh_Hans: ProofTask 交付验收
+  description:
+    en_US: Check a delivery for missing evidence before review.
+    zh_Hans: 在送审前检查交付证据是否齐全。
+  icon: icon.svg
+  tags:
+    - productivity
+tools:
+  - tools/delivery_verification.yaml
+extra:
+  python:
+    source: provider/prooftask.py

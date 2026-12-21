@@ -1,0 +1,51 @@
+identity:
+  name: delivery_verification
+  author: yuqiang-wang
+  label:
+    en_US: Delivery verification
+    zh_Hans: 交付证据检查
+description:
+  human:
+    en_US: List missing evidence references for a pinned delivery checklist. A human must review the evidence.
+    zh_Hans: 列出固定版本交付清单中缺少的证据引用。实际内容由人工验收。
+  llm: Check evidence coverage before buyer review. Start with an empty JSON object to discover IDs. Never infer acceptance.
+parameters:
+  - name: scenario
+    type: select
+    required: true
+    form: form
+    label:
+      en_US: Template
+      zh_Hans: 验收模板
+    human_description:
+      en_US: Choose the agreed public checklist.
+      zh_Hans: 选择约定使用的公开清单。
+    options:
+      - value: chatbot
+        label: {en_US: Customer support v4, zh_Hans: 客服机器人 v4}
+      - value: website
+        label: {en_US: Website v3, zh_Hans: 网站交付 v3}
+      - value: software
+        label: {en_US: Software v3, zh_Hans: 软件交付 v3}
+      - value: n8n
+        label: {en_US: Business automation v3, zh_Hans: 业务自动化 v3}
+  - name: evidence
+    type: string
+    required: true
+    form: llm
+    label: {en_US: Evidence references, zh_Hans: 证据引用}
+    human_description:
+      en_US: 'JSON object of criterion IDs and reference labels, e.g. {"handoff":"report-r2"}. Start with {}.'
+      zh_Hans: '输入验收项到引用标签的 JSON 对象。首次可填 {}。'
+    llm_description: JSON object mapping criterion IDs to existing reference labels. Never invent references.
+  - name: optional
+    type: string
+    required: false
+    form: form
+    label: {en_US: Optional criteria, zh_Hans: 约定的可选项}
+    human_description:
+      en_US: 'JSON array of selected optional IDs, e.g. ["defect-period"].'
+      zh_Hans: '已约定的可选验收项 ID 数组，例如 ["defect-period"]。'
+extra:
+  python:
+    source: tools/delivery_verification.py
