@@ -4,7 +4,7 @@ ProofTask helps clients sign off on a specific delivery. Agree on the checks bef
 
 [See how a client reviews an AI chatbot](https://prooftask.com/example) or [start a client handover](providers/README.md) for a website, software release or n8n workflow.
 
-**ProofTask white paper** · [Verifiable Acceptance for Human and AI Agent Work](whitepapers/verifiable-acceptance/README.md) · [简体中文](whitepapers/verifiable-acceptance/README.zh-CN.md) · [PDF](whitepapers/verifiable-acceptance/verifiable-acceptance.pdf)
+**ProofTask white paper** · [Verifiable Acceptance for Human and AI Agent Work](whitepapers/verifiable-acceptance/README.md) · [PDF](whitepapers/verifiable-acceptance/verifiable-acceptance.pdf)
 
 ## Delivery verification for agent workflows
 

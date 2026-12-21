@@ -1,76 +1,75 @@
 # Verifiable Acceptance for Human and AI Agent Work
 
-**ProofTask** · White paper · Edition 1.0 · 22 December 2026
+**ProofTask** · White paper · Edition 1.1 · 22 December 2026
 
-[简体中文](README.zh-CN.md) · [English PDF](verifiable-acceptance.pdf) · [Technical guide](https://prooftask.com/developers/verifiable-acceptance)
+[Download PDF](verifiable-acceptance.pdf) · [Technical guide](https://prooftask.com/developers/verifiable-acceptance) · [Reproduce the example](https://github.com/cognitive-emergence/prooftask-integrations/tree/2a8222515341962cdc6e286dee24f3ecc39b5682/n8n/examples/client-signoff)
 
-## Which version did the buyer accept?
+## What does an approval cover?
 
-A supplier delivers a workflow. A buyer spots a duplicate support ticket and asks for a fix. The supplier delivers again. The buyer replies “approved.” A month later, a release engineer finds two exports. Which one can she deploy under that approval?
+A buyer approves a delivery. The next day, the supplier replaces the file at the same link. The approval is genuine. Does it cover the new file?
 
-The chat preserves a decision. The test log preserves an observation. Neither tells the engineer which file the buyer reviewed unless someone kept the connection between them.
+**An approval applies to the delivery identified in the decision, under the terms in force for that decision.** A shared link, a matching filename or a passing test cannot carry that approval forward on its own.
 
-> **Verifiable acceptance** is the practice of recording an authorized decision about a specific delivery against agreed criteria, with evidence that lets another party check what was agreed, what was submitted and what was decided.
+> **Verifiable acceptance** is a process that lets an independent reviewer check which terms applied to a delivery, what evidence supported the review and what the accepting party decided about that specific submission.
 
-We propose a practical test for this definition. Give an independent reviewer the record, the candidate file and a basis for trusting the issuer. Can the reviewer identify the accepted revision, explain why the earlier one was returned and state which facts remain unknown without logging in to the supplier’s system?
+### The test of a durable record
 
-### Who can use this paper
+Imagine the supplier’s system is no longer available. Give a reviewer the exported record, a candidate file and an independently chosen basis for trusting the issuer. Can the reviewer tell which revision the buyer accepted? Can the reviewer explain the earlier decision and identify what remains unknown?
 
-- **Buyers** can specify what they expect to receive at handover.
-- **Suppliers** can preserve a correction without losing the history of the first submission.
-- **Developers** can keep a passing test, a buyer’s decision and a release instruction distinct.
+This test matters when a human accepts an agent’s work, an agent reviews a supplier’s work, or another organization inherits the decision. In each case the recipient needs to know how far the evidence goes.
 
-This paper presents ProofTask’s proposed framework. The example is synthetic and reproducible. The five principles below are design recommendations. Conformity has its own versioned technical specifications and remains experimental.
+### Scope
+
+We use **buyer** for the party entitled to decide under the agreement, including an internal team. **Supplier** means the party delivering the work. The same person or system can perform several roles. The record should make each role visible.
+
+ProofTask proposes this framework for explicit acceptance. It covers corrections and rejections as well as approvals. An agreement that treats silence as consent raises a different question outside this paper’s scope.
 
 ## Five principles for a reviewable handover
 
-A useful record should let a reviewer resolve five questions. A small team can apply these principles before choosing a file format or a service.
+The first four principles describe the decision. The fifth asks whether a recipient can check it after the parties change tools.
 
-| Principle | Question a reviewer should be able to answer |
+| Principle | What the record should preserve |
 | --- | --- |
-| Prior agreement | Which version of the criteria did the parties confirm? What was out of scope? |
-| Delivery identity | Which exact artifact or service period did the supplier submit? What changed since the last submission? |
-| Evidence binding | Which observation supports each criterion? Can the reviewer locate the source and see what is missing? |
-| Explicit decision | Who acted for the buyer, under what authority, on which submission, and with what decision? |
-| Independent verification | What can another organization check using the exported record and its own trust policy? |
+| Prior agreement | The terms both parties confirmed, including criteria, exclusions, required evidence and the rule for deciding. |
+| Delivery identity | The exact submission, its predecessor and the materials it contains. For an ongoing service, identify the period and the population of events under review. |
+| Evidence binding | The observation behind each finding, its source and any missing or conflicting evidence. |
+| Explicit decision | Who acted, for which party, with what stated authority, on which submission and with what outcome. |
+| Independent verification | A way for the recipient to check the record’s origin and integrity under its own trust policy and report limitations. |
 
-### Three different questions
+### Three questions that require separate answers
 
-**Did the work meet a criterion?** A test may support a positive or negative finding. Missing or conflicting evidence can leave the answer undetermined. A deadline rule can affect the outcome only within the terms the parties agreed.
+**Did the work meet the criteria?** An evaluator compares evidence with each requirement. An absent test log can leave the answer open. A log showing the wrong output can establish failure.
 
-**Did the buyer accept?** A reviewer may ask for more evidence even when every reported test passed. Capture that request. Keep a later decision attached to the submission it covers.
+**Did the buyer accept the submission?** Even a complete set of passing tests can leave the decision pending. Only a decision by a party entitled to make it establishes explicit acceptance under this framework.
 
-**May a system act?** A release, invoice or payment requires the applicable downstream authorization. A recipient also needs to consider later corrections and whether the evidence is current enough for the intended action.
+**May another system act?** A deployment, invoice or payment follows its own authorization rules. The recipient may need a fresh status check or proof of authority beyond the record.
 
-### A useful boundary
+A signature can preserve an inaccurate statement. A reviewer should distinguish what the issuer recorded from what the reviewer independently established.
 
-A signed record can preserve a false statement accurately. An issuer’s account of who acted may need corroboration. For a high-impact decision, the buyer should specify in advance how the recipient will check authority, evidence quality and current status.
+## A valid record and the wrong file
 
-## One ticket twice, then once
+Our [public workflow example](https://github.com/cognitive-emergence/prooftask-integrations/tree/2a8222515341962cdc6e286dee24f3ecc39b5682/n8n/examples/client-signoff) uses a synthetic buyer and supplier. The buyer requires each distinct support ticket to enter the queue once per run, in the order first seen. Both revisions receive the same three notifications.
 
-In our [public n8n example](https://github.com/cognitive-emergence/prooftask-integrations/tree/2a8222515341962cdc6e286dee24f3ecc39b5682/n8n/examples/client-signoff), the buyer and supplier use separate test accounts. The supplier submits two workflow exports. The buyer requires each distinct ticket to appear once per run, in the order first seen.
-
-The test input is T-104, T-104, T-205. Both revisions receive the same input.
+**Input**   T-104, T-104, T-205
 
 | Submitted file | Observed queue | Buyer decision |
 | --- | --- | --- |
 | workflow-v1.json | T-104, T-104, T-205 | Request changes |
 | workflow-v2.json | T-104, T-205 | Accept revision 2 |
 
-### Reproduce the check
+### What the release engineer checks
 
-Download the two workflow files, result-record.json and demo-trust.json from the example. Save the [standalone verifier](https://prooftask.com/developers/verify-conformity.mjs) beside them. Review the files before running them. With Node.js 24 and shasum installed, run the following commands in that directory.
+1. **Read the decision.** The record includes both submissions. The first request for changes remains part of the history. The buyer’s acceptance points to the second submission.
+2. **Match the file.** Compare the candidate file’s full digest with the one recorded for the accepted submission. Both files appear in the history. Matching any file in the history would incorrectly admit revision 1.
+3. **Check the behavior when required.** Replay the input against each workflow. The second revision removes the repeated ticket. A signature check alone cannot establish that behavior.
 
-```sh
-node verify-conformity.mjs result-record.json demo-trust.json --text
-shasum -a 256 workflow-v1.json workflow-v2.json
-```
+### Two ways to overstate the result
 
-For this fixture, the verifier reports **VERIFIED_WITH_LIMITATIONS** and closure **COMPLETE**. Read the buyer’s decision, follow it to the second submission and compare the full file digests with the published [replay data](https://github.com/cognitive-emergence/prooftask-integrations/blob/2a8222515341962cdc6e286dee24f3ecc39b5682/n8n/examples/client-signoff/replay.json). The second digest starts with a80d8bc7. The first starts with 3de18fc4. Prefixes are for orientation only.
+**Same record, different file.** Give the engineer revision 1. The record still verifies. The candidate file fails the comparison with the accepted revision.
 
-The original record still verifies when someone hands the engineer the wrong file. Comparing the file with the accepted submission catches the error. Replaying the workflow separately tests the behavior.
+**Same file, broader claim.** Give the engineer revision 2 and ask whether retries tomorrow will create duplicates. The test covered one execution. Preventing duplicates across runs requires persistent state and a separate test.
 
-**Scope.** The demonstration uses a local issuer, its clock and test keys. Use the demo trust file only for this fixture. Duplicates across separate runs fall outside the test. That claim would require a different test and persistent state.
+The first problem is a mismatch. The second is an unanswered question. A useful review explains which one occurred.
 
 ## When an agent acts for the buyer
 
@@ -95,46 +94,48 @@ ProofTask’s [agent workflow guide](https://prooftask.com/developers/agent-work
 
 ## What should travel between systems?
 
-A buyer may replace a project tool, a supplier may leave, and a reviewer may work offline. To preserve the decision, separate the history from the files it references and from any later statement about its status.
+An organization may need to answer two questions years apart. What did the buyer decide then? Is that decision still sufficient for the action we want to take today? Preserve the history and identify any later correction separately.
 
 | What travels | What a recipient still needs |
 | --- | --- |
-| A record of the agreement, submissions, evidence references and decisions | Original files or other sources when a claim must be checked again |
-| An issuer’s signature and identifying information | A basis for trusting that issuer and any required evidence of the actor’s authority |
-| A dated status statement, when available | A freshness policy appropriate to the current action |
+| Agreed terms, submissions, evidence references and decisions | Access to the original materials if a claim must be checked again |
+| The issuer’s signature and identity | A basis for trusting the issuer and any required proof of the decision maker’s authority |
+| A dated status statement, when available | A freshness rule appropriate to the intended action |
 
 ### A handover request buyers can reuse
 
 > For each milestone, provide the agreed criteria, the exact submission identifier, evidence for each criterion and the buyer’s recorded decision. Preserve requests for changes and link each revision to its predecessor. Include instructions for checking the exported record and locating the original materials after the project closes.
 
-### Test interoperability with a second organization
+### A practical interoperability test
 
-Give the recipient a test package and both revisions from the worked example. Let the recipient choose its own reader and trust policy. Ask it to identify the accepted file, explain the first decision and list every conclusion it cannot support. Repeat with a required file missing and with no current status available.
+Ask a second organization to review the example with its own reader and trust policy. It should identify revision 2 as accepted and revision 1 as returned for changes. Withhold the original file. Can it still report the decision while declining to confirm a file match?
 
-A useful report names the writer and reader versions, the test inputs, the expected and observed decisions, and any unresolved differences. An independent organization should be able to publish a disagreement without exposing customer data.
+Then remove any current status information. The reader should preserve the historical finding and flag any action that requires fresher information. Document the tools, inputs, expected answers and disagreements.
 
-### Keep the disclosure proportionate
+Agree on custody and retention before handover. A digest cannot recover a missing original. Use synthetic files for public interoperability reports.
 
-Decide who retains the originals and for how long. Share only the materials the recipient needs. A file digest cannot recover a missing original. A restricted link may expire before a later review.
+## Reproduction and technical references
 
-## Implementation notes and sources
+The framework above is independent of any vendor. This appendix documents one implementation. The example uses test identities, a local issuer and the issuer’s clock. Its trust file applies only to this demonstration.
 
-These documents answer different questions. The framework can be evaluated independently of the ProofTask service. The edition number on this paper is separate from each specification’s version.
+### Reproduce the two-revision case
 
-### Completion and judgment
+Download the two workflow exports, result-record.json and demo-trust.json from the [pinned example](https://github.com/cognitive-emergence/prooftask-integrations/tree/2a8222515341962cdc6e286dee24f3ecc39b5682/n8n/examples/client-signoff). Follow the included replay instructions to inspect the queue in n8n. Save the [standalone verifier](https://prooftask.com/developers/verify-conformity.mjs) beside the files. The following checks use Node.js 24 and shasum.
 
-- [TSTO/00](https://github.com/cognitive-emergence/tsto-spec/blob/main/SPEC.md) describes a target change, its constraints and the policy for evaluating evidence. Section 10 distinguishes satisfied, unsatisfied and indeterminate results.
-- [JEP–TSTO Binding/02](https://github.com/cognitive-emergence/tsto-spec/blob/main/bindings/JEP-TSTO-Binding-02.md) connects statements about a result to the target they concern.
-- [Conformity Record](https://github.com/cognitive-emergence/tsto-spec/blob/main/conformity/1.0/conformity-record.md) distinguishes technical evaluations from acceptance decisions. The [1.2 publication](https://github.com/cognitive-emergence/tsto-spec/tree/main/conformity/1.2) adds delegated technical evaluation and a verification procedure.
+```sh
+node verify-conformity.mjs result-record.json demo-trust.json --text
+shasum -a 256 workflow-v1.json workflow-v2.json
+```
 
-### Independent review
+The example reports **VERIFIED_WITH_LIMITATIONS** and closure **COMPLETE**. Read the limitations. The verifier does not inspect the original workflow files. Compare the full digests with the [published replay data](https://github.com/cognitive-emergence/prooftask-integrations/blob/2a8222515341962cdc6e286dee24f3ecc39b5682/n8n/examples/client-signoff/replay.json) and check which submission the buyer accepted.
 
-- [W3C Verifiable Credentials Data Model v2.0](https://www.w3.org/TR/vc-data-model-2.0/) explains the distinction between verifying a credential and establishing the truth of its claims.
-- [Conformity test suite](https://github.com/cognitive-emergence/tsto-spec/tree/main/conformity/conformance/conformity-1) and [implementer guide](https://prooftask.com/developers/conformity-verifier.md) provide test cases and expected reports. Read the stated coverage limits before describing compatibility.
-- [ProofTask trust center](https://prooftask.com/trust) documents the evidence available at each level. The [verification action](https://github.com/cognitive-emergence/prooftask-verify-action) shows how a release workflow can compare a file with an accepted delivery.
+### References and status
 
-### Invitation to reproduce
+- [TSTO/00](https://github.com/cognitive-emergence/tsto-spec/blob/main/SPEC.md) describes how to evaluate a target change. [JEP–TSTO Binding/02](https://github.com/cognitive-emergence/tsto-spec/blob/main/bindings/JEP-TSTO-Binding-02.md) connects statements to the target they concern.
+- [Conformity Record](https://github.com/cognitive-emergence/tsto-spec/blob/main/conformity/1.0/conformity-record.md) separates technical evaluation from acceptance. The [1.2 publication](https://github.com/cognitive-emergence/tsto-spec/tree/main/conformity/1.2), [test suite](https://github.com/cognitive-emergence/tsto-spec/tree/main/conformity/conformance/conformity-1) and [implementer guide](https://prooftask.com/developers/conformity-verifier.md) describe the experimental specification and its test coverage. Paper and specification versions are independent.
+- [W3C Verifiable Credentials Data Model v2.0](https://www.w3.org/TR/vc-data-model-2.0/) distinguishes credential verification from establishing the truth of a claim.
+- [ProofTask trust center](https://prooftask.com/trust) explains evidence limits. The [GitHub Action](https://github.com/cognitive-emergence/prooftask-verify-action) compares a candidate file with the accepted delivery.
 
-We welcome reports from independent teams. Send the public example identifier, tool version and any difference in interpretation to [ProofTask support](https://prooftask.com/support). Keep private records and credentials out of reports.
+Send reproducible differences to [ProofTask support](https://prooftask.com/support) with public test data only.
 
-**Suggested citation.** ProofTask (2026). *Verifiable Acceptance for Human and AI Agent Work*. White paper, edition 1.0. [Publication page](https://github.com/cognitive-emergence/prooftask-integrations/tree/main/whitepapers/verifiable-acceptance).
+**Suggested citation.** ProofTask (2026). *Verifiable Acceptance for Human and AI Agent Work*. White paper, edition 1.1. [Publication page](https://github.com/cognitive-emergence/prooftask-integrations/tree/main/whitepapers/verifiable-acceptance).
