@@ -2,26 +2,15 @@
 
 from typing import TypedDict
 
-import httpx
+from langchain_prooftask import check_delivery
 from langgraph.graph import END, START, StateGraph
 
-URL = "https://prooftask.com/api/public/specifications/customer-support-agent?version=4"
-DIGEST = "3c608a4ecd3498f423c49af53bb2b63f5b87a9d14ea9def1a03922dfaee73391"
 CASES = set(range(1, 11))
 
 
 def load_rule():
-    """Reject a changed template instead of silently applying an old rule."""
-    response = httpx.get(URL, timeout=15)
-    response.raise_for_status()
-    spec = response.json()
-    if (spec["slug"], spec["version"], spec["digest"]) != (
-        "customer-support-agent",
-        4,
-        DIGEST,
-    ):
-        raise ValueError("Template changed. Review the criteria before continuing.")
-    return next(c for c in spec["template"]["criteria"] if c["id"] == "handoff")
+    """Read the handoff evidence requirement after checking the pinned content."""
+    return check_delivery("chatbot", {})["evidence_required"]["handoff"]
 
 
 class State(TypedDict, total=False):
@@ -86,8 +75,8 @@ def sample(build, count):
 
 if __name__ == "__main__":
     rule = load_rule()
-    print("ProofTask customer-support-agent v4 /", rule["id"])
-    print(rule["requirement"])
+    print("ProofTask customer-support-agent v4 / handoff")
+    print(rule)
     app = build_graph()
     for state in [sample("v1", 8), sample("v2", 10)]:
         result = app.invoke(state)

@@ -5,7 +5,7 @@ Check which evidence references are missing before a human reviews a delivery. N
 ## Install from PyPI
 
 ```sh
-python -m pip install langchain-prooftask
+python -m pip install "langchain-prooftask>=0.1.1"
 ```
 
 To run the [graph examples](https://github.com/cognitive-emergence/prooftask-integrations/tree/main/tutorials), also install `langgraph>=1,<2`.
@@ -34,7 +34,7 @@ Attach the tool to an agent to discover requirements. To enforce the check, run 
 | software | software-implementation v3 |
 | n8n | business-automation v3 |
 
-Start with empty evidence to see criterion IDs and requirements. Supply an object of criterion IDs and nonblank reference labels. Use the optional argument to add optional IDs from the agreement. Matching the template version and declared digest protects against accidental version drift. It does not authenticate evidence.
+Start with empty evidence to see criterion IDs and requirements. Supply an object of criterion IDs and nonblank reference labels. Use the optional argument to add optional IDs from the agreement. Before using any criteria, the tool recomputes the SHA-256 digest of the public template content and stops if it differs from the locally pinned value. It does not authenticate evidence.
 
 On HOLD, collect the missing references. On READY_FOR_REVIEW, verify the underlying results, the exact build and the buyer's decision. Invalid input or template failures raise an error. Stop the workflow on error. Use this tool only if the pinned checklist matches the agreement.
 

@@ -29,8 +29,11 @@ class TestLiveTool(ToolsIntegrationTests):
 
 
 @pytest.fixture
-def spec():
-    slug, version, digest = TEMPLATES["chatbot"]
+def spec(monkeypatch):
+    # Fixed vector from ProofTask hashArtifact("result-template-content/v1", ...).
+    slug, version = "customer-support-agent", 4
+    digest = "1735b40ff9c8175b6df4e499202064563639c3722d52297a63783b01c0a3f96a"
+    monkeypatch.setitem(TEMPLATES, "chatbot", (slug, version, digest))
     return {
         "slug": slug,
         "version": version,
@@ -39,8 +42,8 @@ def spec():
             "version": version,
             "digest": digest,
             "criteria": [
-                {"id": "handoff", "evidenceRequired": "Ticket references"},
-                {"id": "voice", "optional": True, "evidenceRequired": "Call record"},
+                {"id": "handoff", "evidenceRequired": "Tickets ✓"},
+                {"id": "voice", "optional": True, "evidenceRequired": "Audio"},
             ],
         },
     }
@@ -90,3 +93,19 @@ def test_live_pins(scenario):
     result = ProofTaskDeliveryTool().invoke({"scenario": scenario})
     assert result["status"] == "HOLD"
     assert result["missing"] == result["required"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"evidenceRequired": "Different evidence"},
+        {"id": "different"},
+        {"optional": False},
+    ],
+)
+def test_changed_content_with_original_metadata_stops_review(spec, change):
+    spec["template"]["criteria"][0].update(change)
+    with patch("httpx.get") as get:
+        get.return_value.json.return_value = spec
+        with pytest.raises(ValueError, match="Pause review"):
+            check_delivery("chatbot", {})
