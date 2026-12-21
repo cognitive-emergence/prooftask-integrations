@@ -4,6 +4,12 @@ ProofTask helps clients sign off on a specific delivery. Agree on the checks bef
 
 [See how a client reviews an AI chatbot](https://prooftask.com/example) or [start a client handover](providers/README.md) for a website, software release or n8n workflow.
 
+## Delivery verification for agent workflows
+
+[Run a LangGraph tutorial](tutorials/README.md) · [中文教程](tutorials/zh.md) · [LangChain tool](langchain/README.md) · [CrewAI tool and guardrail](crewai/README.md) · [Dify plugin source](dify/prooftask/README.md)
+
+Use a pinned checklist to find missing evidence before a human reviews a delivery. The tutorial also checks a simulated ticket export for missing and duplicate handoffs. References alone cannot establish that a task succeeded.
+
 ## Give an agent a review task
 
 Read the [client sign-off skill](skills/client-sign-off/SKILL.md) before installing it in your project.
