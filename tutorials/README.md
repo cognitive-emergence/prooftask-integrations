@@ -1,6 +1,6 @@
 # Stop false completion claims in an AI workflow
 
-[中文教程](zh.md) · [Runnable LangGraph example](delivery_verification.py) · [CrewAI guardrail](../crewai) · [Dify tool](../dify/prooftask)
+[Runnable LangGraph example](delivery_verification.py) · [CrewAI guardrail](../crewai) · [Dify tool](../dify/prooftask)
 
 A support agent says “I've transferred you.” Did a ticket arrive? Asking the same agent to evaluate its reply cannot settle that question. Query the destination queue.
 

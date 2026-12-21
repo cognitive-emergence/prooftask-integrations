@@ -2,7 +2,15 @@
 
 Check which evidence references are missing before a human reviews a delivery. No API key, model or ProofTask account is needed. Python 3.10 or later.
 
-## Install from the public repository
+## Install from PyPI
+
+```sh
+python -m pip install langchain-prooftask
+```
+
+To run the [graph examples](https://github.com/cognitive-emergence/prooftask-integrations/tree/main/tutorials), also install `langgraph>=1,<2`.
+
+### Install from source
 
 ```sh
 python -m pip install "langchain-prooftask @ git+https://github.com/cognitive-emergence/prooftask-integrations.git@main#subdirectory=langchain"

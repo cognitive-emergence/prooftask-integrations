@@ -6,7 +6,7 @@ ProofTask helps clients sign off on a specific delivery. Agree on the checks bef
 
 ## Delivery verification for agent workflows
 
-[Run a LangGraph tutorial](tutorials/README.md) · [中文教程](tutorials/zh.md) · [LangChain tool](langchain/README.md) · [CrewAI tool and guardrail](crewai/README.md) · [Dify plugin source](dify/prooftask/README.md)
+[Run a LangGraph tutorial](tutorials/README.md) · [LangChain tool](langchain/README.md) · [CrewAI tool and guardrail](crewai/README.md) · [Dify plugin source](dify/prooftask/README.md)
 
 Use a pinned checklist to find missing evidence before a human reviews a delivery. The tutorial also checks a simulated ticket export for missing and duplicate handoffs. References alone cannot establish that a task succeeded.
 
